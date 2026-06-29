@@ -169,6 +169,14 @@ async def get_me(request: Request):
     user = await get_current_user(request, db)
     return user
 
+@router.get("/ws-token")
+async def ws_token(request: Request):
+    """Issue a short-lived token for WebSocket authentication"""
+    db = request.app.mongodb
+    user = await get_current_user(request, db)
+    token = create_access_token(user["_id"], user["email"])
+    return {"token": token}
+
 @router.post("/refresh")
 async def refresh(request: Request, response: Response):
     db = request.app.mongodb

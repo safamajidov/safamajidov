@@ -5,17 +5,21 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
+import logging
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from routers import (
     auth, assets, work_orders, parts, tools, calibration, training,
     reliability, dashboard, notifications, reports, lists_router, settings,
-    employees, projects, order_tracking, pat_tests, users, audit_log
+    employees, projects, order_tracking, pat_tests, users, audit_log,
+    files, qr_codes, backup, approvals, ws
 )
 from utils.seed import seed_admin, seed_lists, seed_role_permissions
 from utils.scheduler import run_pm_auto_generation, run_daily_alerts
+from utils.storage import init_storage
 
+logging.basicConfig(level=logging.INFO)
 scheduler = AsyncIOScheduler()
 
 @asynccontextmanager
@@ -23,21 +27,32 @@ async def lifespan(app: FastAPI):
     app.mongodb_client = AsyncIOMotorClient(os.environ.get("MONGO_URL"))
     app.mongodb = app.mongodb_client[os.environ.get("DB_NAME")]
     
+    # Indexes
     await app.mongodb.users.create_index("email", unique=True)
     await app.mongodb.password_reset_tokens.create_index("expires_at", expireAfterSeconds=0)
     await app.mongodb.login_attempts.create_index("identifier")
     await app.mongodb.assets.create_index("asset_id", unique=True)
     await app.mongodb.work_orders.create_index("work_order_no", unique=True)
+    await app.mongodb.work_orders.create_index("asset_ids")
     await app.mongodb.parts.create_index("part_number", unique=True)
     await app.mongodb.employees.create_index("employee_id", unique=True)
     await app.mongodb.projects.create_index("project_wbs", unique=True)
     await app.mongodb.audit_log.create_index("timestamp")
+    await app.mongodb.files.create_index([("resource_type", 1), ("resource_id", 1)])
+    await app.mongodb.notifications.create_index([("user_email", 1), ("created_at", -1)])
+    await app.mongodb.approvals.create_index([("resource_type", 1), ("resource_id", 1)])
     
     await seed_admin(app.mongodb)
     await seed_lists(app.mongodb)
     await seed_role_permissions(app.mongodb)
     
-    # Schedule daily jobs
+    # Init storage
+    try:
+        init_storage()
+    except Exception as e:
+        logging.error(f"Storage init failed: {e}")
+    
+    # Scheduled jobs
     scheduler.add_job(run_pm_auto_generation, "cron", hour=1, minute=0, args=[app.mongodb])
     scheduler.add_job(run_daily_alerts, "cron", hour=2, minute=0, args=[app.mongodb])
     scheduler.start()
@@ -80,3 +95,8 @@ app.include_router(order_tracking.router, prefix="/api/order-tracking", tags=["o
 app.include_router(pat_tests.router, prefix="/api/pat-tests", tags=["pat-tests"])
 app.include_router(users.router, prefix="/api/users", tags=["users"])
 app.include_router(audit_log.router, prefix="/api/audit-log", tags=["audit-log"])
+app.include_router(files.router, prefix="/api/files", tags=["files"])
+app.include_router(qr_codes.router, prefix="/api/qr", tags=["qr"])
+app.include_router(backup.router, prefix="/api/backup", tags=["backup"])
+app.include_router(approvals.router, prefix="/api/approvals", tags=["approvals"])
+app.include_router(ws.router, prefix="/api/ws", tags=["websocket"])

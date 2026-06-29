@@ -1,0 +1,53 @@
+{
+  "summary": "Iteration 3 e2e testing of CMMS enterprise-upgrade features. Backend: 98/98 pytest pass (26 new + 72 regression). Verified multi-asset WO create/filter/validation, block-direct-close approval guard, full approval workflow request->action-by-resource->WO Closed, failure-report auto-generated Corrective WO with auto_generated=true and Critical priority, QR PNG endpoints (asset/work-order/part), scan-lookup, file upload/list/download/delete via multipart, DB backup ZIP export (admin) + 403 for Technician, notifications API (list/unread-count/mark-all-read/individual mark-read), ws-token issuance, low-stock auto-trigger via PUT /parts, work-orders CSV regression (iteration_2 bug now fixed). Frontend: login + dashboard renders with 8 KPIs + 4 charts including pie legend, WO page testids work (view-list-btn, view-kanban-btn, create-work-order-btn, edit-wo-<no>), multi-asset checkboxes inside create modal (8 cbs found), asset-view-tree / asset-view-list toggles exist on /assets, /approvals route loads, /settings Backup tab opens with Export button, notifications bell opens dropdown showing real notifications about WO PRM-000003 approval flow, mobile (412x800) sidebar translated -240px (correctly hidden) and mobile-menu-btn visible. Key UI gaps: (1) WO list rows do NOT show 'X assets' multi-asset count badge despite PRM-000002 having 3 assets; (2) NO QR button on asset/WO rows (zero data-testid*='qr' elements); (3) notifications dropdown has no internal data-testids for mark-all-read or per-notification actions.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/work-orders schema", "issue": "Old API consumers using `asset_id` (singular) will get 422 - was previously accepted in iteration_2. Acceptable breaking change per spec but should be documented."},
+      {"endpoint": "/api/approvals/action-by-resource", "issue": "Endpoint mutates `_id` via {'_id': approval['_id']} which is an ObjectId from Mongo - works but inconsistent with rest of codebase that excludes _id. Minor."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "WorkOrders list rows", "issue": "Multi-asset 'X assets' label not rendered. PRM-000002 has 3 asset_ids per backend yet no badge/count is visible in either list or kanban view.", "selector": "tr/[data-testid*='wo-asset-count']", "priority": "MEDIUM"},
+      {"component": "WorkOrders / Assets list rows", "issue": "No QR-code button on rows. Spec requires QR button per asset and per WO that opens modal with QR + print button. Found 0 elements matching data-testid*='qr' or text 'QR'.", "selector": "button[data-testid*='qr-btn']", "priority": "MEDIUM"},
+      {"component": "Notifications dropdown", "issue": "Dropdown opens via [data-testid='notifications-bell'] -> [data-testid='notifications-dropdown'] but inside the dropdown there are NO data-testids - cannot find mark-all-read button or per-notification mark-read/delete via testid. Only visible text-based selectors work.", "selector": "[data-testid='notifications-mark-all-read']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Dashboard", "issues": ["Pie chart now has legend (Corrective/Predictive/Preventive) - iteration_2 issue fixed."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration3_features.py",
+    "/app/backend/tests/test_cmms_api.py",
+    "/app/test_reports/pytest/iter3_results.xml",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Add asset-count badge to WorkOrders list/kanban row (e.g. show '<n> assets' chip when wo.asset_ids.length > 1).",
+    "Add QR button to WorkOrders row and Assets row (data-testid='qr-btn-<id>') that opens a modal showing the PNG from /api/qr/asset/{id} or /api/qr/work-order/{wo_no} plus print button - this is spec'd but missing.",
+    "Add data-testid attributes inside notifications dropdown: 'notifications-mark-all-read', 'notification-item-<id>', 'notification-mark-read-<id>', 'notification-delete-<id>' for robust testability."
+  ],
+  "critical_code_review_comments": [
+    "backend/routers/work_orders.py update endpoint blocks direct 'Closed' status with HTTPException - good. But also blocks for resources whose approval is already Approved - if user calls PUT wo_status=Closed even after approval flow completes (no-op), they will get 400. The approval router itself sets wo_status='Closed' on approve - so this is fine, just noting.",
+    "backend/routers/approvals.py: ObjectId(approval_id) is used in /:{id}/action and /:{id} GET; action-by-resource avoids that. Two parallel code paths for the same operation (approve via id vs by-resource) duplicate state-machine logic - extract a single _finalize_approval(approval_id, decision, user) helper to avoid drift.",
+    "backend/routers/backup.py: import mode='merge' iterates docs and does update_one per-doc - O(N) round trips. Use bulk_write with UpdateOne+upsert for large backups (>10k docs/collection).",
+    "backend/routers/files.py: MAX_FILE_SIZE 25MB but `data = await file.read()` reads entire file into memory before size check - a malicious client can OOM the backend by uploading multi-GB files. Use streaming + size accumulator OR set request body size limit at middleware/ingress.",
+    "backend/utils/notifications.py: notify_role() unverified scope - not exercised directly in tests, only via side-effects. Add a test or admin endpoint to inspect role-targeted notifications.",
+    "Frontend WorkOrders.js missing asset-count badge for multi-asset WOs (asset_ids.length>1 should render chip).",
+    "Frontend WorkOrders.js / Assets.js missing QRCodeButton component integration on row level.",
+    "server.py: scheduler.add_job hour=1 minute=0 uses server-local timezone (UTC in container). For multi-tenant deploys, make schedule timezone-aware/configurable."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration3_features.py",
+    "/app/backend/tests/test_cmms_api.py"
+  ],
+  "success_rate": {"backend": "100% (98/98)", "frontend": "85% - core flows + new pages work; 3 UI testability gaps"},
+  "test_credentials": "admin@glensol.com / Admin@123 (Admin) - verified",
+  "seed_data_creation": "Tests create TEST_/I3_-prefixed assets/parts/WOs/users and clean most up. Multi-asset WO created during testing is closed via approval flow during the test run.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Two pytest suites: /app/backend/tests/test_cmms_api.py (iteration_2 regression - 72 tests) and /app/backend/tests/test_iteration3_features.py (iteration_3 new features - 26 tests). Both pass 100%. Run: cd /app && python -m pytest backend/tests/ -v -o addopts=''. Frontend testids documented: notifications-bell, notifications-dropdown, mobile-menu-btn, view-list-btn, view-kanban-btn, create-work-order-btn, edit-wo-<wo_no>, asset-view-tree, asset-view-list, nav-approvals, sidebar, sidebar-nav, language-switcher, logout-btn. MISSING testids the main agent should ADD: qr-btn-<id> on WO/asset rows, wo-asset-count-<wo_no> chip when multi-asset, notifications-mark-all-read inside dropdown.",
+  "rca_of_issues": "1) Multi-asset count badge: WorkOrders.js renders rows but does not check `wo.asset_ids && wo.asset_ids.length > 1` to render '{wo.asset_ids.length} assets' chip. 2) QR button missing: QRCodeButton.js component exists but is not imported/embedded in the row render of WorkOrders.js or Assets.js. 3) Notifications dropdown testid gap: Layout.js notifications dropdown JSX uses className but never adds data-testid to the mark-all link or individual notification items."
+}

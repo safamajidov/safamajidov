@@ -2,28 +2,37 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLists } from '../contexts/ListsContext';
 import { useTranslation } from 'react-i18next';
-import { Plus, Pencil, Trash, MagnifyingGlass } from '@phosphor-icons/react';
+import { Plus, Pencil, Trash, MagnifyingGlass, TreeStructure, ListBullets } from '@phosphor-icons/react';
 import Modal from '../components/Modal';
 import { FormField, TextInput, Select, TextArea, FormActions } from '../components/FormFields';
+import AssetTreeView from '../components/AssetTreeView';
+import FileAttachments from '../components/FileAttachments';
+import QRCodeButton from '../components/QRCodeButton';
 
 function Assets() {
   const { api } = useAuth();
   const { lists } = useLists();
   const { t } = useTranslation();
   const [assets, setAssets] = useState([]);
+  const [hierarchy, setHierarchy] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [view, setView] = useState('list');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { loadAssets(); }, []);
+  useEffect(() => { loadAll(); }, []);
 
-  const loadAssets = async () => {
+  const loadAll = async () => {
     try {
-      const { data } = await api.get('/api/assets');
-      setAssets(data);
+      const [list, tree] = await Promise.all([
+        api.get('/api/assets'),
+        api.get('/api/assets/hierarchy')
+      ]);
+      setAssets(list.data);
+      setHierarchy(tree.data);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
   };
@@ -51,7 +60,7 @@ function Assets() {
         await api.post('/api/assets', form);
       }
       setModalOpen(false);
-      loadAssets();
+      loadAll();
     } catch (err) {
       alert(err.response?.data?.detail || 'Save failed');
     } finally { setSaving(false); }
@@ -61,7 +70,7 @@ function Assets() {
     if (!window.confirm(`Delete asset ${assetId}?`)) return;
     try {
       await api.delete(`/api/assets/${assetId}`);
-      loadAssets();
+      loadAll();
     } catch (err) {
       alert(err.response?.data?.detail || 'Delete failed');
     }
@@ -76,29 +85,42 @@ function Assets() {
 
   return (
     <div className="space-y-6" data-testid="assets-page">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{t('assets')}</h1>
           <p className="text-sm text-zinc-400 mt-1 font-mono">{assets.length} items</p>
         </div>
-        <button onClick={openCreate} className="btn-primary flex items-center gap-2" data-testid="create-asset-btn">
-          <Plus size={18} weight="bold" /> {t('create')}
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="flex border border-zinc-800">
+            <button onClick={() => setView('list')} className={`p-2 ${view === 'list' ? 'bg-yellow-400 text-black' : 'bg-zinc-900 text-zinc-400'}`} data-testid="asset-view-list"><ListBullets size={18} /></button>
+            <button onClick={() => setView('tree')} className={`p-2 ${view === 'tree' ? 'bg-yellow-400 text-black' : 'bg-zinc-900 text-zinc-400'}`} data-testid="asset-view-tree"><TreeStructure size={18} /></button>
+          </div>
+          <button onClick={openCreate} className="btn-primary flex items-center gap-2" data-testid="create-asset-btn">
+            <Plus size={18} weight="bold" /> {t('create')}
+          </button>
+        </div>
       </div>
 
-      <div className="relative">
-        <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-        <input
-          type="text"
-          placeholder={t('search')}
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="input-field w-full md:w-96 pl-9"
-          data-testid="asset-search-input"
-        />
-      </div>
+      {view === 'list' && (
+        <div className="relative">
+          <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+          <input
+            type="text"
+            placeholder={t('search')}
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="input-field w-full md:w-96 pl-9"
+            data-testid="asset-search-input"
+          />
+        </div>
+      )}
 
-      <div className="card p-6">
+      {view === 'tree' ? (
+        <div className="card p-4">
+          <AssetTreeView nodes={hierarchy} onSelect={(node) => openEdit(node)} />
+        </div>
+      ) : (
+        <div className="card p-4 md:p-6">
         {filtered.length === 0 ? (
           <p className="text-zinc-500 text-sm">{t('noData')}</p>
         ) : (
@@ -132,6 +154,7 @@ function Assets() {
                     <td className="py-2 px-3"><span className="text-xs px-2 py-1 bg-zinc-800 text-zinc-300">{a.status}</span></td>
                     <td className="py-2 px-3 text-right">
                       <div className="flex items-center justify-end gap-1">
+                        <QRCodeButton resourceType="asset" resourceId={a.asset_id} label={a.description} />
                         <button onClick={() => openEdit(a)} className="p-1.5 text-zinc-400 hover:text-yellow-400" data-testid={`edit-asset-${a.asset_id}`}><Pencil size={16} /></button>
                         <button onClick={() => handleDelete(a.asset_id)} className="p-1.5 text-zinc-400 hover:text-red-400" data-testid={`delete-asset-${a.asset_id}`}><Trash size={16} /></button>
                       </div>
@@ -142,7 +165,8 @@ function Assets() {
             </table>
           </div>
         )}
-      </div>
+        </div>
+      )}
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `${t('edit')}: ${editing.asset_id}` : t('create') + ' ' + t('assets')} size="lg">
         <form onSubmit={handleSave} data-testid="asset-form">
@@ -186,6 +210,11 @@ function Assets() {
           </div>
           <FormActions onCancel={() => setModalOpen(false)} loading={saving} />
         </form>
+        {editing && (
+          <div className="mt-6 pt-6 border-t border-zinc-800">
+            <FileAttachments resourceType="asset" resourceId={editing.asset_id} />
+          </div>
+        )}
       </Modal>
     </div>
   );

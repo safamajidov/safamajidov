@@ -150,7 +150,7 @@ class TestWorkOrderCRUD:
             "maintenance_type": "Corrective",
             "work_type": "Repair",
             "priority": "High",
-            "asset_id": self.asset_id,
+            "asset_ids": [self.asset_id],
         }
         r = session.post(f"{BASE}/api/work-orders", json=payload)
         assert r.status_code == 200, r.text

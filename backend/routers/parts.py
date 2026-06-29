@@ -1,8 +1,11 @@
+"""Parts inventory router with auto-trigger logic"""
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime, timezone
 from utils.auth_utils import get_current_user
+from utils.notifications import notify_role
+from utils.audit import log_audit
 
 router = APIRouter()
 
@@ -77,7 +80,7 @@ async def create_part(request: Request, data: PartCreate):
 @router.put("/{part_number}")
 async def update_part(request: Request, part_number: str, data: PartUpdate):
     db = request.app.mongodb
-    await get_current_user(request, db)
+    user = await get_current_user(request, db)
     
     part = await db.parts.find_one({"part_number": part_number})
     if not part:
@@ -106,6 +109,20 @@ async def update_part(request: Request, part_number: str, data: PartUpdate):
     )
     
     updated_part = await db.parts.find_one({"part_number": part_number}, {"_id": 0})
+    
+    # Auto-trigger: if status transitions to Below Minimum / Out of Stock, notify Planners & Procurement
+    if updated_part.get("stock_status") in ("Below Minimum", "Out of Stock", "Reorder") and \
+       part.get("stock_status") != updated_part.get("stock_status"):
+        await notify_role(db, "Planner", "Low Stock Alert",
+                         f"Part {part_number} ({updated_part.get('description', '')}) is now {updated_part['stock_status']} (qty: {updated_part.get('on_hand_quantity', 0)})",
+                         n_type="low_stock", severity="warning",
+                         reference_id=part_number, link="/parts")
+        await notify_role(db, "Manager", "Low Stock Alert",
+                         f"Part {part_number}: {updated_part['stock_status']}",
+                         n_type="low_stock", severity="warning",
+                         reference_id=part_number, link="/parts")
+    
+    await log_audit(db, user["email"], "UPDATE", "part", part_number, update_data)
     return updated_part
 
 @router.delete("/{part_number}")

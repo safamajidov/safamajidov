@@ -18,6 +18,7 @@ import Employees from './pages/Employees';
 import Projects from './pages/Projects';
 import OrderTracking from './pages/OrderTracking';
 import PATTests from './pages/PATTests';
+import Approvals from './pages/Approvals';
 import Reliability from './pages/Reliability';
 
 import Layout from './components/Layout';
@@ -45,6 +46,7 @@ function App() {
     { path: '/pat-tests', element: <PATTests /> },
     { path: '/calibration', element: <Calibration /> },
     { path: '/training', element: <Training /> },
+    { path: '/approvals', element: <Approvals /> },
     { path: '/reliability', element: <Reliability /> },
     { path: '/reports', element: <Reports /> },
     { path: '/settings', element: <Settings /> },

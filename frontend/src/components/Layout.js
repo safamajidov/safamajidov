@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from 'react-i18next';
+import { Toaster, toast } from 'sonner';
+import { useNotificationWebSocket } from '../hooks/useNotificationWebSocket';
 import { 
   House, Package, ClipboardText, Wrench, Toolbox, GraduationCap, 
   ChartLine, FileText, Gear, SignOut, Bell, Globe, Users, 
-  Briefcase, ShoppingCart, Lightning, ChartBar
+  Briefcase, ShoppingCart, Lightning, ChartBar, CheckSquare, List as ListIcon, X
 } from '@phosphor-icons/react';
 
 function Layout({ children }) {
@@ -15,6 +17,12 @@ function Layout({ children }) {
   const { t, i18n } = useTranslation();
   const [notifications, setNotifications] = useState([]);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // WebSocket real-time notifications (with polling fallback)
+  useNotificationWebSocket((newNotif) => {
+    setNotifications((prev) => [newNotif, ...prev].slice(0, 100));
+  });
 
   useEffect(() => {
     if (!user) return;
@@ -24,13 +32,29 @@ function Layout({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
+  useEffect(() => { setMobileMenuOpen(false); }, [location.pathname]);
+
   const loadNotifications = async () => {
     try {
       const { data } = await api.get('/api/notifications');
       setNotifications(data);
-    } catch (e) {
-      // ignore
+    } catch (e) { /* ignore */ }
+  };
+
+  const markAllRead = async () => {
+    try {
+      await api.put('/api/notifications/mark-all-read');
+      loadNotifications();
+    } catch (e) { /* ignore */ }
+  };
+
+  const handleNotifClick = async (n) => {
+    if (!n.read) {
+      try { await api.put(`/api/notifications/${n.notification_id}/read`); } catch (e) { /* ignore */ }
     }
+    if (n.link) navigate(n.link);
+    setNotifOpen(false);
+    loadNotifications();
   };
 
   const unreadCount = notifications.filter(n => !n.read).length;
@@ -47,19 +71,33 @@ function Layout({ children }) {
     { path: '/pat-tests', icon: Lightning, label: t('patTests') },
     { path: '/calibration', icon: ChartLine, label: t('calibration') },
     { path: '/training', icon: GraduationCap, label: t('training') },
+    { path: '/approvals', icon: CheckSquare, label: t('approvals') || 'Approvals' },
     { path: '/reliability', icon: ChartBar, label: t('reliability') },
     { path: '/reports', icon: FileText, label: t('reports') },
     { path: '/settings', icon: Gear, label: t('settings') },
   ];
 
-  const currentTitle = menuItems.find(item => location.pathname.startsWith(item.path) && (item.path !== '/' || location.pathname === '/'))?.label || 'CMMS';
+  const currentTitle = menuItems.find(item => item.path === '/' ? location.pathname === '/' : location.pathname.startsWith(item.path))?.label || 'CMMS';
 
   return (
     <div className="App">
-      <div className="sidebar">
-        <div className="p-6 border-b border-zinc-800">
-          <h1 className="text-xl font-bold text-yellow-400 tracking-tight">CMMS</h1>
-          <p className="text-xs text-zinc-500 uppercase tracking-wider mt-1">GLENSOL</p>
+      <Toaster position="top-right" theme="dark" />
+      
+      {/* Mobile menu overlay */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 bg-black/70 z-40 lg:hidden" onClick={() => setMobileMenuOpen(false)} />
+      )}
+      
+      {/* Sidebar */}
+      <div className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`} data-testid="sidebar">
+        <div className="p-6 border-b border-zinc-800 flex items-center justify-between">
+          <div>
+            <h1 className="text-xl font-bold text-yellow-400 tracking-tight">CMMS</h1>
+            <p className="text-xs text-zinc-500 uppercase tracking-wider mt-1">GLENSOL</p>
+          </div>
+          <button onClick={() => setMobileMenuOpen(false)} className="lg:hidden text-zinc-400">
+            <X size={20} />
+          </button>
         </div>
 
         <nav className="flex-1 p-3 overflow-y-auto" data-testid="sidebar-nav">
@@ -102,12 +140,15 @@ function Layout({ children }) {
 
       <div className="main-content">
         <div className="header">
-          <div>
+          <div className="flex items-center gap-3">
+            <button onClick={() => setMobileMenuOpen(true)} className="lg:hidden text-zinc-400 p-1" data-testid="mobile-menu-btn">
+              <ListIcon size={24} />
+            </button>
             <h2 className="text-lg font-semibold tracking-tight">{currentTitle}</h2>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 px-3 py-1.5" data-testid="language-switcher">
+          <div className="flex items-center gap-2 md:gap-4">
+            <div className="hidden sm:flex items-center gap-2 bg-zinc-900 border border-zinc-800 px-3 py-1.5" data-testid="language-switcher">
               <Globe size={16} className="text-zinc-400" />
               <select
                 value={i18n.language}
@@ -128,34 +169,36 @@ function Layout({ children }) {
               >
                 <Bell size={20} />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs px-1.5 py-0.5 font-mono">
+                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs px-1.5 py-0.5 font-mono min-w-[18px] text-center">
                     {unreadCount}
                   </span>
                 )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 top-full mt-2 w-96 bg-zinc-900 border border-zinc-800 shadow-xl max-h-96 overflow-y-auto z-50" data-testid="notifications-dropdown">
-                  <div className="p-3 border-b border-zinc-800 flex items-center justify-between">
+                <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-zinc-900 border border-zinc-800 shadow-xl max-h-96 overflow-y-auto z-50" data-testid="notifications-dropdown">
+                  <div className="p-3 border-b border-zinc-800 flex items-center justify-between sticky top-0 bg-zinc-900">
                     <h3 className="font-semibold text-sm uppercase tracking-wider">{t('notifications')}</h3>
-                    <span className="text-xs text-zinc-500">{notifications.length} total</span>
+                    {unreadCount > 0 && (
+                      <button onClick={markAllRead} className="text-xs text-yellow-400 hover:underline" data-testid="mark-all-read-btn">Mark all read</button>
+                    )}
                   </div>
                   {notifications.length === 0 ? (
                     <p className="p-6 text-zinc-500 text-sm text-center">{t('noNotifications')}</p>
                   ) : (
                     notifications.map((n, idx) => (
-                      <div key={idx} className={`p-3 border-b border-zinc-800 hover:bg-zinc-800 ${!n.read ? 'border-l-2 border-l-yellow-400' : ''}`}>
+                      <button key={idx} onClick={() => handleNotifClick(n)} className={`w-full text-left p-3 border-b border-zinc-800 hover:bg-zinc-800 transition-colors ${!n.read ? 'border-l-2 border-l-yellow-400' : ''}`}>
                         <div className="flex items-start gap-2">
                           <div className={`mt-1 w-2 h-2 ${
                             n.severity === 'danger' ? 'bg-red-500' : 
                             n.severity === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'
                           }`}></div>
-                          <div className="flex-1">
-                            <p className="text-sm font-semibold">{n.title}</p>
-                            <p className="text-xs text-zinc-400 mt-1">{n.message}</p>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-semibold truncate">{n.title}</p>
+                            <p className="text-xs text-zinc-400 mt-1 line-clamp-2">{n.message}</p>
                             <p className="text-xs text-zinc-600 mt-1 font-mono">{(n.created_at || '').slice(0, 19)}</p>
                           </div>
                         </div>
-                      </div>
+                      </button>
                     ))
                   )}
                 </div>

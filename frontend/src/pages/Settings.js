@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLists } from '../contexts/ListsContext';
 import { useTranslation } from 'react-i18next';
-import { Plus, Pencil, Trash, Users as UsersIcon, ShieldCheck, ListChecks, ClockCounterClockwise, X, Check } from '@phosphor-icons/react';
+import { Plus, Pencil, Trash, Users as UsersIcon, ShieldCheck, ListChecks, ClockCounterClockwise, X, Check, Database, Download, Upload } from '@phosphor-icons/react';
 import Modal from '../components/Modal';
 import { FormField, TextInput, Select, FormActions } from '../components/FormFields';
 
@@ -10,7 +10,8 @@ const TABS = [
   { id: 'users', label: 'users', icon: UsersIcon },
   { id: 'roles', label: 'permissions', icon: ShieldCheck },
   { id: 'lists', label: 'lists', icon: ListChecks },
-  { id: 'audit', label: 'auditLog', icon: ClockCounterClockwise }
+  { id: 'audit', label: 'auditLog', icon: ClockCounterClockwise },
+  { id: 'backup', label: 'backup', icon: Database }
 ];
 
 function UsersTab() {
@@ -322,6 +323,97 @@ function AuditTab() {
   );
 }
 
+function BackupTab() {
+  const { api } = useAuth();
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importFile, setImportFile] = useState(null);
+  const [importMode, setImportMode] = useState('merge');
+  const [importResult, setImportResult] = useState(null);
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const response = await api.get('/api/backup/export', { responseType: 'blob' });
+      const url = window.URL.createObjectURL(response.data);
+      const link = document.createElement('a');
+      link.href = url;
+      const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      link.setAttribute('download', `cmms_backup_${ts}.zip`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Export failed (Admin role required)');
+    } finally { setExporting(false); }
+  };
+
+  const handleImport = async () => {
+    if (!importFile) {
+      alert('Select a backup file first');
+      return;
+    }
+    if (importMode === 'replace' && !window.confirm('REPLACE MODE will DROP all existing data before import. Are you absolutely sure?')) {
+      return;
+    }
+    setImporting(true);
+    setImportResult(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', importFile);
+      const { data } = await api.post(`/api/backup/import?mode=${importMode}`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      setImportResult(data);
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Import failed');
+    } finally { setImporting(false); }
+  };
+
+  return (
+    <div className="space-y-6" data-testid="backup-tab">
+      <div>
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-yellow-400 mb-2">Full Database Backup</h3>
+        <p className="text-xs text-zinc-500 mb-4">Export all collections (users, work orders, assets, parts, audit log, etc.) as a single ZIP archive.</p>
+        <button onClick={handleExport} disabled={exporting} className="btn-primary flex items-center gap-2" data-testid="export-db-btn">
+          <Download size={16} /> {exporting ? 'Exporting...' : 'Export Full Database'}
+        </button>
+      </div>
+
+      <div className="pt-6 border-t border-zinc-800">
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-yellow-400 mb-2">Restore from Backup</h3>
+        <p className="text-xs text-zinc-500 mb-4">Upload a ZIP backup file to restore data. <span className="text-red-400">Replace mode is destructive.</span></p>
+        
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Backup File</label>
+            <input type="file" accept=".zip" onChange={(e) => setImportFile(e.target.files?.[0])} className="input-field w-full" data-testid="backup-file-input" />
+          </div>
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Import Mode</label>
+            <select value={importMode} onChange={(e) => setImportMode(e.target.value)} className="input-field w-full">
+              <option value="merge">Merge (upsert by natural key)</option>
+              <option value="replace">Replace (DROP collections first - DESTRUCTIVE)</option>
+            </select>
+          </div>
+        </div>
+        
+        <button onClick={handleImport} disabled={importing || !importFile} className="btn-secondary mt-4 flex items-center gap-2" data-testid="import-db-btn">
+          <Upload size={16} /> {importing ? 'Importing...' : 'Import Backup'}
+        </button>
+
+        {importResult && (
+          <div className="mt-4 p-4 bg-green-500/10 border border-green-500 text-green-300 text-sm">
+            <p className="font-semibold mb-2">Import completed ({importResult.summary?.mode})</p>
+            <pre className="text-xs font-mono overflow-x-auto">{JSON.stringify(importResult.summary?.collections, null, 2)}</pre>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Settings() {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('users');
@@ -357,6 +449,7 @@ function Settings() {
         {activeTab === 'roles' && <PermissionsTab />}
         {activeTab === 'lists' && <ListsTab />}
         {activeTab === 'audit' && <AuditTab />}
+        {activeTab === 'backup' && <BackupTab />}
       </div>
     </div>
   );
