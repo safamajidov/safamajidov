@@ -99,10 +99,11 @@ function Dashboard() {
           <h2 className="text-base font-semibold mb-4 tracking-tight">By Maintenance Type</h2>
           <ResponsiveContainer width="100%" height={220}>
             <PieChart>
-              <Pie data={byType} cx="50%" cy="50%" outerRadius={80} dataKey="value" label={(e) => `${e.name}: ${e.value}`}>
+              <Pie data={byType} cx="50%" cy="50%" outerRadius={70} dataKey="value" label={(e) => `${e.name}: ${e.value}`}>
                 {byType.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
               </Pie>
               <Tooltip contentStyle={{ background: '#18181b', border: '1px solid #27272a' }} />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
             </PieChart>
           </ResponsiveContainer>
         </div>

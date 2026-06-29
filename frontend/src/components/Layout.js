@@ -17,10 +17,11 @@ function Layout({ children }) {
   const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
-    if (user) loadNotifications();
-    const interval = setInterval(() => user && loadNotifications(), 30000);
+    if (!user) return;
+    loadNotifications();
+    const interval = setInterval(loadNotifications, 30000);
     return () => clearInterval(interval);
-    // eslint-disable-next-line
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   const loadNotifications = async () => {
@@ -123,7 +124,7 @@ function Layout({ children }) {
               <button 
                 className="relative p-2 text-zinc-400 hover:text-zinc-100 transition-colors" 
                 onClick={() => setNotifOpen(!notifOpen)}
-                data-testid="notifications-btn"
+                data-testid="notifications-bell"
               >
                 <Bell size={20} />
                 {unreadCount > 0 && (

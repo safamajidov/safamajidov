@@ -80,14 +80,20 @@ async def wo_trend(request: Request):
     await get_current_user(request, db)
     
     now = datetime.now(timezone.utc)
+    start = now - timedelta(days=30)
+    
+    pipeline = [
+        {"$match": {"created_at": {"$gte": start.isoformat()}}},
+        {"$project": {"day": {"$substr": ["$created_at", 0, 10]}}},
+        {"$group": {"_id": "$day", "count": {"$sum": 1}}}
+    ]
+    result = await db.work_orders.aggregate(pipeline).to_list(100)
+    count_by_day = {r["_id"]: r["count"] for r in result}
+    
     days = []
     for i in range(30, -1, -1):
-        date = now - timedelta(days=i)
-        date_str = date.strftime("%Y-%m-%d")
-        count = await db.work_orders.count_documents({
-            "created_at": {"$regex": f"^{date_str}"}
-        })
-        days.append({"date": date_str, "count": count})
+        date_str = (now - timedelta(days=i)).strftime("%Y-%m-%d")
+        days.append({"date": date_str, "count": count_by_day.get(date_str, 0)})
     return days
 
 @router.get("/charts/assets-by-criticality")

@@ -17,8 +17,8 @@ async def fetch_collection(db, collection):
 def make_csv(data):
     output = io.StringIO()
     if data:
-        fieldnames = list(data[0].keys())
-        writer = csv.DictWriter(output, fieldnames=fieldnames)
+        fieldnames = sorted({k for r in data for k in r.keys()})
+        writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction='ignore')
         writer.writeheader()
         writer.writerows(data)
     return output.getvalue()
@@ -28,7 +28,7 @@ def make_xlsx(data, title="Report"):
     ws = wb.active
     ws.title = title[:30]
     if data:
-        headers = list(data[0].keys())
+        headers = sorted({k for r in data for k in r.keys()})
         ws.append(headers)
         for row in data:
             ws.append([str(row.get(h, "")) for h in headers])
@@ -48,7 +48,8 @@ def make_pdf(data, title="Report"):
     elements.append(Spacer(1, 12))
     
     if data:
-        headers = list(data[0].keys())[:8]  # Limit columns for PDF readability
+        all_keys = sorted({k for r in data for k in r.keys()})
+        headers = all_keys[:8]  # Limit columns for PDF readability
         table_data = [headers]
         for row in data:
             table_data.append([str(row.get(h, ""))[:50] for h in headers])
