@@ -166,7 +166,7 @@ function WorkOrders() {
                   <span className="text-zinc-500">{wo.maintenance_type}</span>
                 </div>
                 {(wo.asset_ids?.length > 1) && (
-                  <p className="text-xs text-zinc-500 mt-2">{wo.asset_ids.length} assets</p>
+                  <p className="text-xs text-zinc-500 mt-2" data-testid={`wo-asset-count-${wo.work_order_no}`}>{wo.asset_ids.length} assets</p>
                 )}
                 {wo.assigned_to && <p className="text-xs text-zinc-500 mt-1 truncate">{wo.assigned_to}</p>}
               </div>
@@ -232,6 +232,11 @@ function WorkOrders() {
                       <td className="py-2 px-3 text-xs text-zinc-400 font-mono">
                         {(wo.asset_ids?.length ? wo.asset_ids : [wo.asset_id]).slice(0, 2).join(', ')}
                         {wo.asset_ids?.length > 2 && <span className="text-yellow-400"> +{wo.asset_ids.length - 2}</span>}
+                        {wo.asset_ids?.length > 1 && (
+                          <span className="ml-2 px-1.5 py-0.5 bg-yellow-500/10 text-yellow-400 text-[10px] uppercase tracking-wider" data-testid={`wo-asset-count-${wo.work_order_no}`}>
+                            {wo.asset_ids.length} assets
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 px-3">
                         <span className={`text-xs px-2 py-1 ${wo.priority === 'Critical' ? 'bg-red-500/20 text-red-400' : wo.priority === 'High' ? 'bg-yellow-500/20 text-yellow-400' : 'bg-zinc-800 text-zinc-300'}`}>{wo.priority}</span>

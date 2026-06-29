@@ -178,16 +178,25 @@ function Layout({ children }) {
                 <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-zinc-900 border border-zinc-800 shadow-xl max-h-96 overflow-y-auto z-50" data-testid="notifications-dropdown">
                   <div className="p-3 border-b border-zinc-800 flex items-center justify-between sticky top-0 bg-zinc-900">
                     <h3 className="font-semibold text-sm uppercase tracking-wider">{t('notifications')}</h3>
-                    {unreadCount > 0 && (
-                      <button onClick={markAllRead} className="text-xs text-yellow-400 hover:underline" data-testid="mark-all-read-btn">Mark all read</button>
-                    )}
+                    <button
+                      onClick={markAllRead}
+                      disabled={unreadCount === 0}
+                      className={`text-xs ${unreadCount > 0 ? 'text-yellow-400 hover:underline' : 'text-zinc-600 cursor-not-allowed'}`}
+                      data-testid="notifications-mark-all-read"
+                    >
+                      Mark all read
+                    </button>
                   </div>
                   {notifications.length === 0 ? (
                     <p className="p-6 text-zinc-500 text-sm text-center">{t('noNotifications')}</p>
                   ) : (
                     notifications.map((n, idx) => (
-                      <button key={idx} onClick={() => handleNotifClick(n)} className={`w-full text-left p-3 border-b border-zinc-800 hover:bg-zinc-800 transition-colors ${!n.read ? 'border-l-2 border-l-yellow-400' : ''}`}>
-                        <div className="flex items-start gap-2">
+                      <div
+                        key={n.notification_id || idx}
+                        data-testid={`notification-item-${n.notification_id || idx}`}
+                        className={`w-full text-left p-3 border-b border-zinc-800 hover:bg-zinc-800 transition-colors ${!n.read ? 'border-l-2 border-l-yellow-400' : ''}`}
+                      >
+                        <button onClick={() => handleNotifClick(n)} className="w-full text-left flex items-start gap-2">
                           <div className={`mt-1 w-2 h-2 ${
                             n.severity === 'danger' ? 'bg-red-500' : 
                             n.severity === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'
@@ -197,8 +206,17 @@ function Layout({ children }) {
                             <p className="text-xs text-zinc-400 mt-1 line-clamp-2">{n.message}</p>
                             <p className="text-xs text-zinc-600 mt-1 font-mono">{(n.created_at || '').slice(0, 19)}</p>
                           </div>
-                        </div>
-                      </button>
+                        </button>
+                        {!n.read && (
+                          <button
+                            onClick={async (e) => { e.stopPropagation(); try { await api.put(`/api/notifications/${n.notification_id}/read`); loadNotifications(); } catch (_) { /* ignore */ } }}
+                            className="mt-2 text-[10px] text-yellow-400 hover:underline uppercase tracking-wider"
+                            data-testid={`notification-mark-read-${n.notification_id || idx}`}
+                          >
+                            Mark as read
+                          </button>
+                        )}
+                      </div>
                     ))
                   )}
                 </div>

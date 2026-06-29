@@ -41,7 +41,7 @@ function QRCodeButton({ resourceType, resourceId, label }) {
 
   return (
     <>
-      <button onClick={showQR} className="p-1.5 text-zinc-400 hover:text-yellow-400 transition-colors" title="Show QR Code">
+      <button onClick={showQR} className="p-1.5 text-zinc-400 hover:text-yellow-400 transition-colors" title="Show QR Code" data-testid={`qr-btn-${resourceId}`}>
         <QrCode size={16} />
       </button>
       
