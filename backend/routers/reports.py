@@ -169,9 +169,11 @@ def _coerce(value):
 @router.post("/{resource}/import-xlsx")
 async def import_xlsx(request: Request, resource: str, file: UploadFile = File(...)):
     """Bulk import rows from an .xlsx file. First row = header (DB field names).
-    Upserts by unique key per resource."""
+    Upserts by unique key per resource. Admin/Manager only."""
     db = request.app.mongodb
     user = await get_current_user(request, db)
+    if user.get("role") not in ("Admin", "Manager"):
+        raise HTTPException(status_code=403, detail="Admin or Manager role required for bulk import")
 
     collection = COLLECTIONS.get(resource)
     if not collection:

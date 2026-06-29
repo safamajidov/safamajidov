@@ -13,7 +13,38 @@ CMMS sistemini yarat, prosedurları oxu. real sistem hazırla yalnız HTML üzə
 Admin, Manager, Supervisor, Planner, Engineer, Technician, HR, Viewer
 - Full role × module × permission matrix (16 modules × 7 permissions)
 
-## Iteration 4 Status (29 June 2026) — Production-ready
+## Iteration 6 Status (29 June 2026) — Phase 1 Complete (122/122 backend tests)
+
+### What's New
+- **Branding & Login customization** (Admin only): site_name, company_name, logo, tagline, primary_color, login title/subtitle, login background, default-credentials toggle. Live preview in sidebar and login page.
+- **Menu Ordering**: Admin can reorder/hide sidebar menu items via Settings → Menu Order. Persisted in `settings` collection. Settings menu always visible to Admin.
+- **Excel Import** for 10 modules: `POST /api/reports/{resource}/import-xlsx` (multipart .xlsx). Upserts by unique key per collection. Returns `{inserted, updated, skipped, total, errors}`. Admin/Manager only.
+- **Extended schemas** (extra="allow" + explicit optional fields):
+  - Employees: 30 fields (cost_center, project_wbs, ppe_size, boot_size, alternate_email, cv_file, timesheet_folder_path, etc.)
+  - Project Info (renamed from Projects in UI): added document_folder_path
+  - Assets: 15 fields (asset_sub_type_id, part_number, area_location_service, asset_image_path, document_file, cost, etc.)
+  - Work Orders: 36 fields (request_no, discipline, permit_no, isolation_no, materials, tools, report_file, etc.)
+  - Parts: 37 fields (mmid, eol_date, eos_date, ltb_date, obsolescence_risk, etc.)
+  - PAT Tests: pat_id, location, owner, test_methodology, certificate_scan_file, etc.
+  - Tools: 20 fields (category, condition, calibration_vendor, certificate_scan_file, handover_to, record_status). Auto-computed next_calibration_date.
+  - Training: 13 fields (employee_id, full_name, category, trainer_company, duration_hours, score, certificate_file). Now full CRUD.
+  - Order Tracking: cost, mail_attachment, comments.
+- **Login UI**: Empty placeholders (no autofill text). Title/subtitle/logo driven by BrandingContext (fetched before auth).
+- **Performance**: 
+  - React.lazy + Suspense for 13 routes → faster initial bundle
+  - 20+ new MongoDB indexes (status, criticality, asset_ids, wo_status, priority, target_date, parent_asset_id, project_wbs, etc.)
+- **i18n**: Added branding, menuOrder, excelImport, projectInfo keys in AZ/EN/RU.
+
+### Endpoints Added
+- `GET /api/settings/branding` (no auth — Login page can read pre-login)
+- `PUT /api/settings/branding` (Admin only)
+- `GET /api/settings/menu-order` (auth)
+- `PUT /api/settings/menu-order` (Admin only)
+- `POST /api/reports/{resource}/import-xlsx` (Admin/Manager only)
+
+### Test Coverage
+- 122/122 backend (105 regression preserved + 17 new iter6 tests in `test_iteration6_features.py`)
+- Frontend: 100% — all 8 settings tabs, 13 lazy routes, branding live update, empty placeholders verified
 
 ### Backend (105/105 tests PASS)
 - JWT Auth (login/logout/refresh/me/register/forgot/reset) + brute-force protection
