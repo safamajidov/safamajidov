@@ -29,7 +29,6 @@ function Layout({ children }) {
     loadNotifications();
     const interval = setInterval(loadNotifications, 30000);
     return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   useEffect(() => { setMobileMenuOpen(false); }, [location.pathname]);
@@ -38,19 +37,19 @@ function Layout({ children }) {
     try {
       const { data } = await api.get('/api/notifications');
       setNotifications(data);
-    } catch (e) { /* ignore */ }
+    } catch (e) { console.warn('Failed to load notifications', e); }
   };
 
   const markAllRead = async () => {
     try {
       await api.put('/api/notifications/mark-all-read');
       loadNotifications();
-    } catch (e) { /* ignore */ }
+    } catch (e) { console.warn('Failed to mark all read', e); }
   };
 
   const handleNotifClick = async (n) => {
     if (!n.read) {
-      try { await api.put(`/api/notifications/${n.notification_id}/read`); } catch (e) { /* ignore */ }
+      try { await api.put(`/api/notifications/${n.notification_id}/read`); } catch (e) { console.warn('Failed to mark notif read', e); }
     }
     if (n.link) navigate(n.link);
     setNotifOpen(false);
@@ -209,7 +208,7 @@ function Layout({ children }) {
                         </button>
                         {!n.read && (
                           <button
-                            onClick={async (e) => { e.stopPropagation(); try { await api.put(`/api/notifications/${n.notification_id}/read`); loadNotifications(); } catch (_) { /* ignore */ } }}
+                            onClick={async (e) => { e.stopPropagation(); try { await api.put(`/api/notifications/${n.notification_id}/read`); loadNotifications(); } catch (err) { console.warn('Mark read failed', err); } }}
                             className="mt-2 text-[10px] text-yellow-400 hover:underline uppercase tracking-wider"
                             data-testid={`notification-mark-read-${n.notification_id || idx}`}
                           >

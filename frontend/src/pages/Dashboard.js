@@ -52,10 +52,10 @@ function Dashboard() {
   return (
     <div className="space-y-6" data-testid="dashboard">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {kpis.map((k, i) => {
+        {kpis.map((k) => {
           const Icon = k.icon;
           return (
-            <div key={i} className={`stat-card ${k.danger ? 'danger' : k.warning ? 'warning' : ''}`} data-testid={`kpi-card-${i}`}>
+            <div key={k.label} className={`stat-card ${k.danger ? 'danger' : k.warning ? 'warning' : ''}`} data-testid={`kpi-card-${k.label.replace(/\s+/g, '-').toLowerCase()}`}>
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-xs uppercase tracking-wider text-zinc-400 mb-2">{k.label}</p>
@@ -100,7 +100,7 @@ function Dashboard() {
           <ResponsiveContainer width="100%" height={220}>
             <PieChart>
               <Pie data={byType} cx="50%" cy="50%" outerRadius={70} dataKey="value" label={(e) => `${e.name}: ${e.value}`}>
-                {byType.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+                {byType.map((entry, i) => <Cell key={`pie-${entry.name}`} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
               </Pie>
               <Tooltip contentStyle={{ background: '#18181b', border: '1px solid #27272a' }} />
               <Legend wrapperStyle={{ fontSize: 12 }} />
@@ -117,8 +117,8 @@ function Dashboard() {
               <YAxis stroke="#71717a" style={{ fontSize: 10 }} />
               <Tooltip contentStyle={{ background: '#18181b', border: '1px solid #27272a' }} />
               <Bar dataKey="value">
-                {byCrit.map((d, i) => (
-                  <Cell key={i} fill={d.name === 'Critical' ? '#ef4444' : d.name === 'High' ? '#facc15' : '#71717a'} />
+                {byCrit.map((d) => (
+                  <Cell key={`crit-${d.name}`} fill={d.name === 'Critical' ? '#ef4444' : d.name === 'High' ? '#facc15' : '#71717a'} />
                 ))}
               </Bar>
             </BarChart>

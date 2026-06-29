@@ -24,19 +24,27 @@ function QRCodeButton({ resourceType, resourceId, label }) {
 
   const handlePrint = () => {
     const w = window.open('', '_blank');
-    w.document.write(`
-      <html><head><title>QR: ${resourceId}</title>
-      <style>body{font-family:sans-serif;text-align:center;padding:40px;}
-      img{max-width:400px;}h2{margin:8px 0;}p{color:#666;}</style>
-      </head><body>
-      <h2>${label || resourceId}</h2>
-      <p>Type: ${resourceType}</p>
-      <img src="${imgUrl}" />
-      <p style="margin-top:20px;font-size:11px;color:#999;">CMMS GLENSOL</p>
-      </body></html>
-    `);
-    w.document.close();
-    setTimeout(() => w.print(), 500);
+    if (!w) return;
+    const doc = w.document;
+    doc.title = `QR: ${resourceId}`;
+    const style = doc.createElement('style');
+    style.textContent = 'body{font-family:sans-serif;text-align:center;padding:40px;}img{max-width:400px;}h2{margin:8px 0;}p{color:#666;}';
+    doc.head.appendChild(style);
+    const h2 = doc.createElement('h2');
+    h2.textContent = label || resourceId;
+    doc.body.appendChild(h2);
+    const pType = doc.createElement('p');
+    pType.textContent = `Type: ${resourceType}`;
+    doc.body.appendChild(pType);
+    const img = doc.createElement('img');
+    img.src = imgUrl;
+    img.alt = 'QR Code';
+    doc.body.appendChild(img);
+    const pFooter = doc.createElement('p');
+    pFooter.style.cssText = 'margin-top:20px;font-size:11px;color:#999;';
+    pFooter.textContent = 'CMMS GLENSOL';
+    doc.body.appendChild(pFooter);
+    img.onload = () => w.print();
   };
 
   return (

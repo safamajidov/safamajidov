@@ -53,15 +53,15 @@ export function useNotificationWebSocket(onNotification) {
                 toast.info(msg.data.title, { description: msg.data.message });
               }
             }
-          } catch (e) { /* ignore */ }
+          } catch (parseErr) { console.warn('WS parse failed', parseErr); }
         };
         ws.onclose = () => {
           if (!active) return;
           reconnectRef.current = Math.min(reconnectRef.current + 1, 5);
           setTimeout(connect, 1000 * Math.pow(2, reconnectRef.current));
         };
-        ws.onerror = () => { try { ws.close(); } catch (e) { /* ignore */ } };
-      } catch (e) { /* ignore - fallback to polling */ }
+        ws.onerror = () => { try { ws.close(); } catch (closeErr) { console.warn('WS close on error failed', closeErr); } };
+      } catch (e) { console.warn('WS connect failed, falling back to polling', e); }
     };
     
     connect();
@@ -69,9 +69,8 @@ export function useNotificationWebSocket(onNotification) {
     return () => {
       active = false;
       if (wsRef.current) {
-        try { wsRef.current.close(); } catch (e) { /* ignore */ }
+        try { wsRef.current.close(); } catch (e) { console.warn('WS cleanup close failed', e); }
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 }

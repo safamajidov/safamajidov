@@ -76,8 +76,8 @@ function Approvals() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {pending.map((a, i) => (
-            <div key={i} className="card p-5" data-testid={`approval-card-${a.resource_id}`}>
+          {pending.map((a) => (
+            <div key={`${a.resource_type}-${a.resource_id}`} className="card p-5" data-testid={`approval-card-${a.resource_id}`}>
               <div className="flex items-start justify-between mb-3">
                 <div>
                   <span className="text-xs uppercase tracking-wider text-zinc-500">{a.resource_type.replace('_', ' ')}</span>
@@ -91,7 +91,7 @@ function Approvals() {
                 <p><span className="text-zinc-500 uppercase">Requested by:</span> <span className="font-mono">{a.requested_by}</span></p>
                 <p><span className="text-zinc-500 uppercase">Approvers:</span> {a.approvers.length}</p>
                 <p><span className="text-zinc-500 uppercase">Decisions so far:</span> {a.approvals?.length || 0} / {a.approvers.length}</p>
-                {a.notes && <p className="text-zinc-400 italic">"{a.notes}"</p>}
+                {a.notes && <p className="text-zinc-400 italic">&ldquo;{a.notes}&rdquo;</p>}
               </div>
               <div className="flex items-center gap-2 pt-3 border-t border-zinc-800">
                 <button onClick={() => setActionTarget({ ...a, _decision: 'approve' })} className="flex-1 bg-green-500/20 text-green-400 hover:bg-green-500/30 py-2 text-sm font-semibold flex items-center justify-center gap-1" data-testid={`approve-${a.resource_id}`}>

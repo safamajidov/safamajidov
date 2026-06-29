@@ -1,0 +1,28 @@
+{
+  "summary": "Iteration 5 verifies frontend code-quality / security fixes (no backend changes). Backend regression: 105/105 PASS (test_cmms_api.py 72 + test_iteration3_features.py 26 + test_auto_msr.py 7) via pytest. Frontend: (1) QRCodeButton XSS fix verified — handlePrint() opens a new window using doc.createElement/textContent (no document.write); popup contains h2 with WO label, img with blob: src, and 'CMMS GLENSOL' footer; title='QR: CRM-000005'. (2) Index-as-key fix verified — Dashboard renders 8 KPI cards with data-testid='kpi-card-{slug}' (AZ locale slugs visible e.g. kpi-card-açıq-i̇ş-sifarişləri, kpi-card-davam-edən, kpi-card-vaxtı-keçmiş, kpi-card-az-stoklu-hissələr, kpi-card-kritik-avadanlıqlar, kpi-card-pat-overdue, kpi-card-i̇şçilər, kpi-card-avadanlıqlar). Approvals page shows 0 cards + 'No pending approvals' message (no data state; key code path verified by code review — resource_type-resource_id template). ZERO React 'unique key' or 'Index as key' warnings on console for /, /approvals, /work-orders. (3) Empty-catch fix verified by code review — Layout.js (lines 40,47,52,211) and useNotificationWebSocket.js (lines 56,63,64,72) now console.warn. No functional regression: notifications-bell opens dropdown, 10 notification-item-* rendered, notifications-mark-all-read visible, clicking notification navigates correctly (/parts on this run). Mobile (412x800) sidebar drawer opens. All 15 routes load without errors. Two harmless 401s from /api/auth/ws-token before login (expected — pre-auth poll, hook falls back to polling).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_cmms_api.py",
+    "/app/backend/tests/test_iteration3_features.py",
+    "/app/backend/tests/test_auto_msr.py",
+    "/app/test_reports/pytest/iter5_regression.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "QRCodeButton.js handlePrint correctly avoids document.write XSS — DOM nodes created via createElement and textContent. Note: window.open('','_blank') with empty URL inherits opener — fine for trusted same-origin print. img.onload triggers w.print() only after blob load, good.",
+    "Dashboard.js uses k.label as React key — labels are translation strings; if two KPIs ever share the same label, duplicate-key warning would re-appear. Currently safe (all 8 labels unique).",
+    "Approvals.js key `${a.resource_type}-${a.resource_id}` is unique per pending row (DB enforces unique resource refs); good fix.",
+    "useNotificationWebSocket.js ws.onerror still closes ws inside the same socket's error handler (line 63) — fine, but the cascading onclose will then schedule reconnect. The wrapped console.warn in close-on-error catch is purely defensive (close shouldn't throw).",
+    "Minor (carryover from iter_4): URL.revokeObjectURL is now called on modal close in QRCodeButton.js — verified at line 56. Good.",
+    "Non-blocking: AZ locale slugified KPI testids contain non-ASCII chars (ı, ş, ə, ç). External Playwright tests that hardcode English slugs (e.g. 'kpi-card-open-work-orders') will not match — recommend either (a) fix locale to EN for tests, (b) use a stable slug independent of t() output, or (c) use a separate non-translated key field for testid."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (105/105)", "frontend": "100% — all 4 fix items verified"},
+  "test_credentials": "admin@glensol.com / Admin@123 (Admin) — verified working",
+  "seed_data_creation": "None this iteration",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend has 3 pytest suites in /app/backend/tests/ totalling 105 tests, run via `cd /app && python -m pytest backend/tests/ -v -o addopts=''`. Frontend Dashboard lives at path '/' (NOT /dashboard). KPI card testids depend on i18n: format `kpi-card-{lowercase-hyphenated translated label}`. Browser default AZ locale produces non-ASCII slugs. Prefer `[data-testid^=\"kpi-card-\"]` selector + count assertion (8 expected) over exact match. QR print popup is a new browser window via window.open('','_blank') — capture via page.context.on('page', ...) before clicking print-qr-btn; popup contains h2 (label), p (type), img (blob URL), p ('CMMS GLENSOL').",
+  "rca_of_the_issue": "N/A — no failures. Initial test attempt to navigate /dashboard returned empty because Dashboard is mounted at '/'; resolved by using correct path. AZ locale KPI testid slugs differ from English example in PRD — clarified above."
+}
