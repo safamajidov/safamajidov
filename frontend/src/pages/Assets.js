@@ -8,6 +8,7 @@ import { FormField, TextInput, Select, TextArea, FormActions } from '../componen
 import AssetTreeView from '../components/AssetTreeView';
 import FileAttachments from '../components/FileAttachments';
 import QRCodeButton from '../components/QRCodeButton';
+import RelatedItems from '../components/RelatedItems';
 
 function Assets() {
   const { api } = useAuth();
@@ -213,6 +214,7 @@ function Assets() {
         {editing && (
           <div className="mt-6 pt-6 border-t border-zinc-800">
             <FileAttachments resourceType="asset" resourceId={editing.asset_id} />
+            <RelatedItems resourceType="asset" resourceId={editing.asset_id} />
           </div>
         )}
       </Modal>

@@ -3,24 +3,31 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from 'react-i18next';
 import { Plus, Pencil, Trash, Warning } from '@phosphor-icons/react';
 import Modal from '../components/Modal';
-import { FormField, TextInput, NumberInput, FormActions } from '../components/FormFields';
+import { FormField, TextInput, NumberInput, Select, FormActions } from '../components/FormFields';
+import RelatedItems from '../components/RelatedItems';
 
 function Parts() {
   const { api } = useAuth();
   const { t } = useTranslation();
   const [parts, setParts] = useState([]);
+  const [assetOptions, setAssetOptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); loadAssets(); }, []);
 
   const load = async () => {
     try { const { data } = await api.get('/api/parts'); setParts(data); }
     catch (e) { console.error(e); }
     finally { setLoading(false); }
+  };
+
+  const loadAssets = async () => {
+    try { const { data } = await api.get('/api/assets'); setAssetOptions(data.map((a) => a.asset_id)); }
+    catch (e) { /* ignore */ }
   };
 
   const openCreate = () => { setEditing(null); setForm({ unit_of_measure: 'pcs', on_hand_quantity: 0, minimum_stock: 0, reorder_point: 0 }); setModalOpen(true); };
@@ -116,9 +123,20 @@ function Parts() {
             <FormField label={t('minimumStock')}><NumberInput value={form.minimum_stock} onChange={(v) => setForm({...form, minimum_stock: v})} /></FormField>
             <FormField label={t('reorderPoint')}><NumberInput value={form.reorder_point} onChange={(v) => setForm({...form, reorder_point: v})} /></FormField>
             <FormField label={t('unitCost')}><NumberInput step="0.01" value={form.unit_cost} onChange={(v) => setForm({...form, unit_cost: v})} /></FormField>
+            <FormField label="Parent Asset">
+              <Select value={form.parent_asset_id || ''} onChange={(v) => setForm({...form, parent_asset_id: v})} options={assetOptions} />
+            </FormField>
+            <FormField label="Category"><TextInput value={form.category} onChange={(v) => setForm({...form, category: v})} /></FormField>
+            <FormField label="Manufacturer"><TextInput value={form.manufacturer} onChange={(v) => setForm({...form, manufacturer: v})} /></FormField>
+            <FormField label="Criticality"><TextInput value={form.criticality} onChange={(v) => setForm({...form, criticality: v})} /></FormField>
           </div>
           <FormActions onCancel={() => setModalOpen(false)} loading={saving} />
         </form>
+        {editing && (
+          <div className="mt-2 pt-4 border-t border-zinc-800">
+            <RelatedItems resourceType="part" resourceId={editing.part_number} />
+          </div>
+        )}
       </Modal>
     </div>
   );

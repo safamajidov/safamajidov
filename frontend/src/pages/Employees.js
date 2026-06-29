@@ -5,22 +5,28 @@ import { useTranslation } from 'react-i18next';
 import { Plus, Pencil, Trash } from '@phosphor-icons/react';
 import Modal from '../components/Modal';
 import { FormField, TextInput, Select, NumberInput, FormActions } from '../components/FormFields';
+import RelatedItems from '../components/RelatedItems';
 
 function Employees() {
   const { api } = useAuth();
   const { lists } = useLists();
   const { t } = useTranslation();
   const [items, setItems] = useState([]);
+  const [projectOptions, setProjectOptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); loadProjects(); }, []);
   const load = async () => {
     try { const { data } = await api.get('/api/employees'); setItems(data); }
     catch (e) { console.error(e); } finally { setLoading(false); }
+  };
+  const loadProjects = async () => {
+    try { const { data } = await api.get('/api/projects'); setProjectOptions(data.map((p) => p.project_wbs)); }
+    catch (e) { /* ignore */ }
   };
 
   const openCreate = () => { setEditing(null); setForm({ employment_status: 'Active' }); setModalOpen(true); };
@@ -114,9 +120,19 @@ function Employees() {
             <FormField label={t('hireDate')}><TextInput type="date" value={form.hire_date?.slice(0,10)} onChange={(v) => setForm({...form, hire_date: v})} /></FormField>
             <FormField label="Hourly Rate"><NumberInput step="0.01" value={form.hourly_rate} onChange={(v) => setForm({...form, hourly_rate: v})} /></FormField>
             <FormField label={t('status')}><Select value={form.employment_status} onChange={(v) => setForm({...form, employment_status: v})} options={['Active', 'Inactive', 'On Leave', 'Terminated']} /></FormField>
+            <FormField label={t('projectWbs')}>
+              <Select value={form.project_wbs || ''} onChange={(v) => setForm({...form, project_wbs: v})} options={projectOptions} />
+            </FormField>
+            <FormField label="Cost Center"><TextInput value={form.cost_center} onChange={(v) => setForm({...form, cost_center: v})} /></FormField>
+            <FormField label="Reporting Manager"><TextInput value={form.reporting_manager} onChange={(v) => setForm({...form, reporting_manager: v})} /></FormField>
           </div>
           <FormActions onCancel={() => setModalOpen(false)} loading={saving} />
         </form>
+        {editing && (
+          <div className="mt-2 pt-4 border-t border-zinc-800">
+            <RelatedItems resourceType="employee" resourceId={editing.employee_id} />
+          </div>
+        )}
       </Modal>
     </div>
   );

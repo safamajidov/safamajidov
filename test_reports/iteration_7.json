@@ -1,0 +1,34 @@
+{
+  "summary": "Iteration 7 (Phase 2 — Internal Chat + Cross-Linking UI) testing complete. Backend: 141/141 pytest pass (122 prior regression + 19 new iter7 tests in test_iteration7_features.py). Verified Chat DM (POST /api/chat/send → 200 with thread_id/message_id/participants/read_by, threads list shows last_message + unread_count=0 for sender, thread messages endpoint returns body), Chat role broadcast (to_role='Technician' → thread_id='role::technician', broadcast_recipients lowercased, excludes admin), validation (empty body → 400, no to_user/to_role → 400), contacts (excludes self, includes techs), unread-count (int), read-tracking (admin→tech message: tech unread >= 1 → after GET thread/{id}/messages auto-marks → unread_count for thread = 0), Cross-links (asset/PUMP-001 has 2 WOs, part/SEAL-001 returns parent_asset+orders+counts, employee/<id> returns project+work_orders+trainings, project/<wbs> returns employees+assets+work_orders), and scheduler PAT-OVERDUE flow inserts past-due PAT → run_daily_alerts(db) → chat_messages with from_user='system@cmms' to admin owner with body containing 'PAT'/'OVERDUE'. Frontend: Chat widget visible bottom-right ([data-testid=chat-toggle-btn]), opens [chat-panel] header='Daxili Söhbət', [chat-new-btn] opens [chat-contacts-list] with ALL 6 role chips (Admin/Manager/Planner/Supervisor/Engineer/Technician), clicking role chip opens composer ([chat-draft-input]+[chat-send-btn]), sending produces [data-testid^=chat-msg-] bubble (count=1), [chat-back-btn] returns to threads, '#Admin' broadcast thread visible. Asset modal (PUMP-001): [related-items-asset-PUMP-001] panel visible with [related-section-work-orders] containing 2 [related-wo-*] rows. Part modal (SEAL-001): Parent Asset is a <select> with 21 options, [related-items-part-SEAL-001] panel renders. Employee modal: Project WBS <select> populated, [related-items-employee-*] panel renders. Project modal: 'Document Folder Path' field present, [related-items-project-*] panel renders with EMPLOYEES/ASSETS/WORK ORDERS sections (employee row visible). All 13 lazy routes (/assets,/work-orders,/parts,/tools,/employees,/projects,/pat-tests,/calibration,/training,/approvals,/reliability,/reports,/settings) load with title 'CMMS — GLENSOL' and zero console errors (only expected pre-login /api/auth/me 401s).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration7_features.py",
+    "/app/test_reports/pytest/iter7_full.xml",
+    "/app/test_reports/pytest/iter7_features.xml",
+    "/app/test_reports/pytest/iter7_regression.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Employee/Project list rows in Employees.js and Projects.js have no per-row data-testid on edit/delete action buttons (only the create-* buttons do). Adds friction to UI automation; recommend [data-testid='edit-employee-<id>'] and 'edit-project-<wbs>' to match the existing Assets/Parts pattern (edit-asset-PUMP-001, edit-part-SEAL-001).",
+    "scheduler.run_daily_alerts only emits a system chat message when status TRANSITIONS (test.get('status') != new_status). Existing records already at 'OVERDUE'/'DUE SOON' will not re-alert on subsequent runs. Consider adding a periodic re-alert (e.g., weekly) for still-overdue items so the assigned owner keeps getting reminders.",
+    "scheduler uses datetime.fromisoformat() on PAT/tool/training dates without normalising naive vs aware datetimes — if a record's date string lacks timezone, the comparison raises TypeError caught by bare except → silent skip. Recommend explicit parsing helper that forces UTC.",
+    "Pre-existing finding (carry-over from iter6): users router exposes raw MongoDB ObjectId field _id; chat router correctly projects {_id:0} and is clean.",
+    "chat.send_message has no rate limiting / size cap on body. Consider max body length + per-user rate limit to prevent abuse via broadcast endpoint.",
+    "RelatedItems backend cross_links.py: employee_links treats 'assigned_to' field as either email OR employee_id OR even team-name (assigned_to_team) — this could match unintended WOs if an email collides with a team name. Recommend explicit field name (assigned_to_email vs assigned_to_employee_id)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration7_features.py (NEW — 19 tests covering chat, cross-links, scheduler PAT alert flow)"
+  ],
+  "success_rate": {"backend": "100% (141/141)", "frontend": "100% — all iter7 UI items verified"},
+  "test_credentials": "admin@glensol.com / Admin@123 (Admin) — verified working",
+  "seed_data_creation": "All tests self-cleanup: TEST_iter7 chat messages purged via _del() helper after each chat class. TEST_PROJ_I7/TEST_EMP_I7 created and DELETE-cleaned. TEST_PAT_I7 inserted and removed. TEST_UIPROJ/TEST_UIEMP and TEST_UIPROJ2/TEST_UIEMP2 (frontend cross-link tests) cleaned via DELETE. Tech user (tech_i3_006bab@example.com) password_hash temporarily set to TechRead@123 for read-tracking test — this REMAINS in DB (was not restored to None). If users were previously password-less / never-login, please clear with: db.users.update_one({email:'tech_i3_006bab@example.com'},{'$unset':{password_hash:''}}) — or leave (admin can password-reset).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend regression command: cd /app && python -m pytest backend/tests/ -v -o addopts='' --junitxml=/app/test_reports/pytest/iterN.xml (141 tests). Chat router uses _thread_id(a,b)='::'.join(sorted(lower)) for DM, 'role::<lower-role>' for broadcasts. system_message helper writes from='system@cmms'. scheduler.run_daily_alerts ONLY sends chat when status transitions — pre-set status to something OTHER than the new computed status (Active vs OVERDUE) when seeding. Frontend: ChatWidget mounted via Layout.js (visible on every authenticated page). Role chips testids = 'chat-role-<Role>' with case-sensitive Role (Admin/Manager/Planner/Supervisor/Engineer/Technician). Cross-link panels use [data-testid='related-items-<resource>-<id>']. Employee/Project rows lack edit testids — use page.evaluate to click first tbody button as workaround. Tech password tech_i3_006bab@example.com is now TechRead@123 (only for testing role-based flows). PUMP-001 has 2 work orders for cross-link sanity checks. All 13 lazy routes load clean (title='CMMS — GLENSOL').",
+  "rca_of_the_issue": "Two minor self-resolved test issues: (1) initial scheduler test used datetime.date().isoformat() (no TZ) → scheduler caught TypeError in bare except and silently skipped. Fixed by using full datetime.isoformat() with tzinfo. (2) Tech user login used wrong DB field 'hashed_password' instead of 'password_hash'. Fixed by inspecting auth_utils.verify_password call."
+}

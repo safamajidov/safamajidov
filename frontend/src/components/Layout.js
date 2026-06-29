@@ -5,6 +5,7 @@ import { useBranding } from '../contexts/BrandingContext';
 import { useTranslation } from 'react-i18next';
 import { Toaster } from 'sonner';
 import { useNotificationWebSocket } from '../hooks/useNotificationWebSocket';
+import ChatWidget from './ChatWidget';
 import { 
   House, Package, ClipboardText, Wrench, Toolbox, GraduationCap, 
   ChartLine, FileText, Gear, SignOut, Bell, Globe, Users, 
@@ -261,6 +262,7 @@ function Layout({ children }) {
 
         <div className="content">{children}</div>
       </div>
+      <ChatWidget />
     </div>
   );
 }

@@ -52,6 +52,14 @@ export function useNotificationWebSocket(onNotification) {
               } else {
                 toast.info(msg.data.title, { description: msg.data.message });
               }
+            } else if (msg.event === 'chat_message') {
+              // Dispatch a custom DOM event so ChatWidget can refresh
+              window.dispatchEvent(new CustomEvent('cmms:chat_message', { detail: msg.payload }));
+              if (msg.payload?.is_system) {
+                toast.warning('System message', { description: msg.payload.body });
+              } else {
+                toast.info(`New message from ${msg.payload?.from_user || 'user'}`, { description: msg.payload?.body?.slice(0, 80) });
+              }
             }
           } catch (parseErr) { console.warn('WS parse failed', parseErr); }
         };

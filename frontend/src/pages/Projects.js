@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus, Pencil, Trash } from '@phosphor-icons/react';
 import Modal from '../components/Modal';
 import { FormField, TextInput, Select, TextArea, FormActions } from '../components/FormFields';
+import RelatedItems from '../components/RelatedItems';
 
 function Projects() {
   const { api } = useAuth();
@@ -107,9 +108,15 @@ function Projects() {
             <FormField label={t('startDate')}><TextInput type="date" value={form.start_date?.slice(0,10)} onChange={(v) => setForm({...form, start_date: v})} /></FormField>
             <FormField label={t('endDate')}><TextInput type="date" value={form.end_date?.slice(0,10)} onChange={(v) => setForm({...form, end_date: v})} /></FormField>
             <div className="md:col-span-2"><FormField label={t('description')}><TextArea value={form.description} onChange={(v) => setForm({...form, description: v})} /></FormField></div>
+            <div className="md:col-span-2"><FormField label="Document Folder Path"><TextInput value={form.document_folder_path} onChange={(v) => setForm({...form, document_folder_path: v})} /></FormField></div>
           </div>
           <FormActions onCancel={() => setModalOpen(false)} loading={saving} />
         </form>
+        {editing && (
+          <div className="mt-2 pt-4 border-t border-zinc-800">
+            <RelatedItems resourceType="project" resourceId={editing.project_wbs} />
+          </div>
+        )}
       </Modal>
     </div>
   );

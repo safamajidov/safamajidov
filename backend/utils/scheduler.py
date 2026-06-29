@@ -4,6 +4,16 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# Lazy import to avoid circular import (chat → ws manager → ... )
+async def _chat(db, to_user, body, related_type=None, related_id=None):
+    if not to_user:
+        return
+    try:
+        from routers.chat import system_message
+        await system_message(db, to_user, body, related_type, related_id)
+    except Exception as e:
+        logger.debug(f"Chat system_message failed: {e}")
+
 FREQUENCY_DAYS = {
     "Daily": 1, "Weekly": 7, "Monthly": 30, "2 Months": 60,
     "Quarterly": 90, "Semi-Annual": 180, "Annual": 365,
@@ -148,6 +158,12 @@ async def run_daily_alerts(db):
                                 "read": False,
                                 "created_at": now.isoformat()
                             })
+                            # Chat to assigned owner / test_engineer if set
+                            owner = test.get("owner") or test.get("test_engineer")
+                            if owner and "@" in owner:
+                                await _chat(db, owner,
+                                            f"⚠️ PAT Test {new_status}: {test.get('equipment_name')} ({test.get('equipment_id')}). Due: {test.get('re_test_due_date', '-')[:10]}",
+                                            "pat_test", test.get("equipment_id"))
                 except Exception:
                     pass
         
@@ -169,9 +185,42 @@ async def run_daily_alerts(db):
                             {"_id": tr["_id"]},
                             {"$set": {"status": new_status}}
                         )
+                        # Notify employee directly
+                        if new_status in ("Expired", "Expiring Soon"):
+                            await _chat(db, tr.get("employee_email"),
+                                        f"📚 Training {new_status}: {tr.get('training_name')}. Expiry: {tr.get('expiry_date', '-')[:10]}",
+                                        "training", tr.get("certificate_number") or tr.get("employee_email"))
                 except Exception:
                     pass
-        
+
+        # Tools / calibration expiry alerts
+        tools = await db.tools.find({}).to_list(1000)
+        for tool in tools:
+            nxt = tool.get("next_calibration_date")
+            if not nxt:
+                continue
+            try:
+                due = datetime.fromisoformat(nxt.replace("Z", "+00:00"))
+                if due < now:
+                    new_status = "OVERDUE"
+                elif (due - now).days <= 30:
+                    new_status = "DUE SOON"
+                else:
+                    new_status = "OK"
+                if tool.get("calibration_status") != new_status:
+                    await db.tools.update_one(
+                        {"_id": tool["_id"]},
+                        {"$set": {"calibration_status": new_status}}
+                    )
+                    if new_status in ("OVERDUE", "DUE SOON"):
+                        owner = tool.get("responsible_person") or tool.get("handover_to")
+                        if owner and "@" in owner:
+                            await _chat(db, owner,
+                                        f"🔧 Tool Calibration {new_status}: {tool.get('tool_name')} ({tool.get('tool_id')}). Next: {nxt[:10]}",
+                                        "tool", tool.get("tool_id"))
+            except Exception:
+                pass
+
         logger.info("Daily alerts processed")
     except Exception as e:
         logger.error(f"Daily alerts error: {e}")
