@@ -6,7 +6,7 @@ router = APIRouter()
 @router.get("/stats")
 async def get_dashboard_stats(request: Request):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     # Work Order stats
     total_wo = await db.work_orders.count_documents({})
@@ -56,7 +56,7 @@ async def get_dashboard_stats(request: Request):
 @router.get("/recent-activity")
 async def get_recent_activity(request: Request):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     # Get recent work orders
     recent_wo = await db.work_orders.find({}, {"_id": 0}).sort("created_at", -1).limit(10).to_list(10)

@@ -6,7 +6,7 @@ router = APIRouter()
 @router.get("")
 async def get_reliability_metrics(request: Request):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     # For now, return sample data
     # In production, calculate MTBF, MTTR, Availability

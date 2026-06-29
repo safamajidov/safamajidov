@@ -34,7 +34,7 @@ async def seed_admin(db):
         f.write("## Admin Account\n")
         f.write(f"- Email: {admin_email}\n")
         f.write(f"- Password: {admin_password}\n")
-        f.write(f"- Role: Admin\n\n")
+        f.write("- Role: Admin\n\n")
         f.write("## API Endpoints\n")
         f.write("- POST /api/auth/register\n")
         f.write("- POST /api/auth/login\n")

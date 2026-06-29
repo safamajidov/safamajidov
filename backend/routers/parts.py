@@ -27,7 +27,7 @@ class PartUpdate(BaseModel):
 @router.get("")
 async def get_parts(request: Request):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     parts = await db.parts.find({}, {"_id": 0}).to_list(1000)
     return parts
@@ -35,7 +35,7 @@ async def get_parts(request: Request):
 @router.get("/low-stock")
 async def get_low_stock_parts(request: Request):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     parts = await db.parts.find(
         {"$expr": {"$lte": ["$on_hand_quantity", "$reorder_point"]}},
@@ -46,7 +46,7 @@ async def get_low_stock_parts(request: Request):
 @router.get("/{part_number}")
 async def get_part(request: Request, part_number: str):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     part = await db.parts.find_one({"part_number": part_number}, {"_id": 0})
     if not part:
@@ -77,7 +77,7 @@ async def create_part(request: Request, data: PartCreate):
 @router.put("/{part_number}")
 async def update_part(request: Request, part_number: str, data: PartUpdate):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     part = await db.parts.find_one({"part_number": part_number})
     if not part:
@@ -111,7 +111,7 @@ async def update_part(request: Request, part_number: str, data: PartUpdate):
 @router.delete("/{part_number}")
 async def delete_part(request: Request, part_number: str):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     result = await db.parts.delete_one({"part_number": part_number})
     if result.deleted_count == 0:

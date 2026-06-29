@@ -38,7 +38,7 @@ class AssetUpdate(BaseModel):
 @router.get("")
 async def get_assets(request: Request):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     assets = await db.assets.find({}, {"_id": 0}).to_list(1000)
     return assets
@@ -46,7 +46,7 @@ async def get_assets(request: Request):
 @router.get("/hierarchy")
 async def get_asset_hierarchy(request: Request):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     # Get all assets
     assets = await db.assets.find({}, {"_id": 0}).to_list(1000)
@@ -66,7 +66,7 @@ async def get_asset_hierarchy(request: Request):
 @router.get("/{asset_id}")
 async def get_asset(request: Request, asset_id: str):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     asset = await db.assets.find_one({"asset_id": asset_id}, {"_id": 0})
     if not asset:
@@ -97,7 +97,7 @@ async def create_asset(request: Request, data: AssetCreate):
 @router.put("/{asset_id}")
 async def update_asset(request: Request, asset_id: str, data: AssetUpdate):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     asset = await db.assets.find_one({"asset_id": asset_id})
     if not asset:
@@ -117,7 +117,7 @@ async def update_asset(request: Request, asset_id: str, data: AssetUpdate):
 @router.delete("/{asset_id}")
 async def delete_asset(request: Request, asset_id: str):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     # Check if asset has children
     children = await db.assets.find_one({"parent_asset_id": asset_id})

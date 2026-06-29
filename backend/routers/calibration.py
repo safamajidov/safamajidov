@@ -17,14 +17,14 @@ class CalibrationCreate(BaseModel):
 @router.get("")
 async def get_calibrations(request: Request):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     calibrations = await db.calibration_records.find({}, {"_id": 0}).to_list(1000)
     return calibrations
 
 @router.post("")
 async def create_calibration(request: Request, data: CalibrationCreate):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     cal_doc = {
         **data.model_dump(),

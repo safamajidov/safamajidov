@@ -32,7 +32,7 @@ class WorkOrderUpdate(BaseModel):
 @router.get("")
 async def get_work_orders(request: Request, status: Optional[str] = None):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     query = {}
     if status:
@@ -44,7 +44,7 @@ async def get_work_orders(request: Request, status: Optional[str] = None):
 @router.get("/{work_order_no}")
 async def get_work_order(request: Request, work_order_no: str):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     wo = await db.work_orders.find_one({"work_order_no": work_order_no}, {"_id": 0})
     if not wo:
@@ -151,7 +151,7 @@ async def update_work_order(request: Request, work_order_no: str, data: WorkOrde
 @router.delete("/{work_order_no}")
 async def delete_work_order(request: Request, work_order_no: str):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     result = await db.work_orders.delete_one({"work_order_no": work_order_no})
     if result.deleted_count == 0:

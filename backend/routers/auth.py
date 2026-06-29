@@ -156,7 +156,7 @@ async def login(request: Request, response: Response, data: LoginRequest):
 @router.post("/logout")
 async def logout(request: Request, response: Response):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     response.delete_cookie(key="access_token", path="/")
     response.delete_cookie(key="refresh_token", path="/")

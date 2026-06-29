@@ -12,7 +12,7 @@ class SettingUpdate(BaseModel):
 @router.get("")
 async def get_settings(request: Request):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     settings = await db.settings.find({}, {"_id": 0}).to_list(100)
     return settings
@@ -20,7 +20,7 @@ async def get_settings(request: Request):
 @router.put("")
 async def update_setting(request: Request, data: SettingUpdate):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     await db.settings.update_one(
         {"key": data.key},

@@ -17,14 +17,14 @@ class TrainingCreate(BaseModel):
 @router.get("")
 async def get_training(request: Request):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     training = await db.training_plans.find({}, {"_id": 0}).to_list(1000)
     return training
 
 @router.post("")
 async def create_training(request: Request, data: TrainingCreate):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     training_doc = {
         **data.model_dump(),

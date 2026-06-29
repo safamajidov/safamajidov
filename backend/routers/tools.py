@@ -18,14 +18,14 @@ class ToolCreate(BaseModel):
 @router.get("")
 async def get_tools(request: Request):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     tools = await db.tools.find({}, {"_id": 0}).to_list(1000)
     return tools
 
 @router.post("")
 async def create_tool(request: Request, data: ToolCreate):
     db = request.app.mongodb
-    user = await get_current_user(request, db)
+    await get_current_user(request, db)
     
     tool_doc = {
         **data.model_dump(),
