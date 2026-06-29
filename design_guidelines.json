@@ -1,0 +1,98 @@
+{
+  "theme": "Dark",
+  "archetype": "Swiss & High-Contrast (Industrial Tactical Variant)",
+  "vibe": "Professional, Industrial, Reliable, High-Tech, Rugged, Control-Room",
+  "colors": {
+    "background": "#09090B",
+    "surface": "#18181B",
+    "primary": "#FACC15",
+    "primary_hover": "#EAB308",
+    "secondary": "#27272A",
+    "secondary_hover": "#3F3F46",
+    "text_primary": "#FAFAFA",
+    "text_secondary": "#A1A1AA",
+    "border": "#27272A",
+    "danger": "#EF4444",
+    "warning": "#F59E0B",
+    "success": "#10B981"
+  },
+  "typography": {
+    "headings": "Cabinet Grotesk",
+    "body": "IBM Plex Sans",
+    "mono": "IBM Plex Mono",
+    "hierarchy": {
+      "h1": "text-4xl tracking-tight font-bold",
+      "h2": "text-2xl tracking-tight font-semibold",
+      "h3": "text-lg tracking-tight font-medium",
+      "body": "text-sm leading-relaxed",
+      "labels": "text-xs uppercase tracking-[0.1em] font-semibold text-zinc-400",
+      "data_numbers": "font-mono text-xl"
+    }
+  },
+  "layout_and_spacing": {
+    "grid_system": "MODE B: THE 'CONTROL ROOM' GRID. Base Grid: grid-cols-1 md:grid-cols-3 lg:grid-cols-4. Tight gap (gap-4). Every pixel utilized.",
+    "container_padding": "p-4 or p-6 for widgets.",
+    "border_radius": "rounded-none",
+    "alignment": "Optical alignment. Left-align dense data, labels, tabular data."
+  },
+  "surface_strategy": {
+    "style": "GRID BORDERS (The 'Technical' Look). Expose the skeleton. Container uses border-collapse style. Flat backgrounds, 1px subtle borders (border-zinc-800). No shadows."
+  },
+  "components_customization": {
+    "cards": "Cardless or flat cards with 1px border. No shadows. Sharp corners (rounded-none).",
+    "buttons": "Flat, sharp edges. High contrast. Primary buttons in Industrial Yellow (#FACC15) with black text.",
+    "tables": "Dense. border-b border-zinc-800. Use IBM Plex Mono for numeric columns.",
+    "inputs": "Flat, rounded-none, border-zinc-800, focus:ring-1 focus:ring-yellow-400.",
+    "navigation": "Sidebar with dark slate background, high-contrast active states. Left vertical navigation is preferred for dense dashboards.",
+    "charts": "Recharts or Shadcn charts. Use color sparingly. Industrial gray lines, Yellow/Red for critical data points."
+  },
+  "motion_and_interactions": {
+    "hover": "Subtle background shifts (e.g., bg-zinc-900 to bg-zinc-800). Explicit text color changes.",
+    "transitions": "Fast, mechanical transitions. transition-colors duration-150 ease-in-out.",
+    "loading": "Use monospace ASCII-like loaders or simple thin progress bars."
+  },
+  "icons_and_assets": {
+    "library": "@phosphor-icons/react",
+    "style": "Regular or bold weight, consistent sizing (16px or 20px).",
+    "images": [
+      {
+        "category": "hero_background",
+        "url": "https://images.unsplash.com/photo-1524514587686-e2909d726e9b",
+        "description": "Close-up photography of black metal gears"
+      },
+      {
+        "category": "asset_placeholder",
+        "url": "https://images.unsplash.com/photo-1717386255773-1e3037c81788",
+        "description": "Large industrial machine in a factory"
+      },
+      {
+        "category": "user_avatar_1",
+        "url": "https://images.pexels.com/photos/37556452/pexels-photo-37556452.jpeg",
+        "description": "Construction worker wearing yellow hard hat"
+      },
+      {
+        "category": "user_avatar_2",
+        "url": "https://images.pexels.com/photos/37556458/pexels-photo-37556458.jpeg",
+        "description": "Male construction worker holding a tool"
+      }
+    ]
+  },
+  "accessibility": {
+    "contrast": "Strict APCA/WCAG AA compliance. Yellow buttons must have black text.",
+    "testing_attributes": "All interactive elements MUST include data-testid (e.g., data-testid='create-work-order-btn')."
+  },
+  "multi_language": {
+    "strategy": "Implement a language switcher (AZ/EN/RU) in the header. Ensure UI layouts accommodate varying text lengths (e.g., Russian words are typically longer)."
+  },
+  "instructions_to_main_agent": [
+    "Use standard React/Tailwind setup using Javascript (.jsx / .js files).",
+    "Install and use @phosphor-icons/react.",
+    "Use Shadcn UI components but heavily customize them to remove border-radius (rounded-none) and shadows to match the 'Industrial Tactical' theme.",
+    "Implement the 'Control Room' grid layout for the dashboard: dense, gap-4, widgets with sharp borders.",
+    "Build the Sidebar for navigation containing: Dashboard, Assets, Work Orders, Parts Inventory, Tools, Calibration, Training, Reports, Settings.",
+    "For tables and data grids, use pure HTML/Tailwind with dense padding (py-2 px-3).",
+    "Ensure the dashboard KPI metrics prominently feature the 'Warning' (Yellow) or 'Danger' (Red) colors ONLY when thresholds are breached, in accordance with ISA-101 patterns.",
+    "Include a 'Language' selector dropdown in the top header (AZ/EN/RU).",
+    "Do not use generic Inter font. Apply Cabinet Grotesk for Headings and IBM Plex Sans for body. Add these via Google Fonts in index.html."
+  ]
+}
