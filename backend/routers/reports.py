@@ -1,6 +1,8 @@
-"""Reports module: CSV, Excel and PDF exports"""
-from fastapi import APIRouter, Request, Response
+"""Reports module: CSV, Excel and PDF exports + Excel import"""
+from fastapi import APIRouter, Request, Response, UploadFile, File, HTTPException
 from utils.auth_utils import get_current_user
+from utils.audit import log_audit
+from datetime import datetime, timezone
 import csv
 import io
 import openpyxl
@@ -133,3 +135,102 @@ async def export_pdf(request: Request, resource: str):
         media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename={resource}.pdf"}
     )
+
+
+# Excel import — unique key per collection
+UNIQUE_KEYS = {
+    "work_orders": "work_order_no",
+    "assets": "asset_id",
+    "parts": "part_number",
+    "employees": "employee_id",
+    "projects": "project_wbs",
+    "order_tracking": "msr_number",
+    "pat_tests": "equipment_id",
+    "training_plans": "certificate_number",
+    "tools": "tool_id",
+    "calibration_records": "equipment_id",
+}
+
+
+def _coerce(value):
+    """Convert openpyxl cell values to JSON-friendly types."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.isoformat()
+    if isinstance(value, str):
+        v = value.strip()
+        return v if v else None
+    return value
+
+
+@router.post("/{resource}/import-xlsx")
+async def import_xlsx(request: Request, resource: str, file: UploadFile = File(...)):
+    """Bulk import rows from an .xlsx file. First row = header (DB field names).
+    Upserts by unique key per resource."""
+    db = request.app.mongodb
+    user = await get_current_user(request, db)
+
+    collection = COLLECTIONS.get(resource)
+    if not collection:
+        raise HTTPException(status_code=404, detail="Unknown resource")
+
+    contents = await file.read()
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(contents), data_only=True)
+        ws = wb.active
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid xlsx: {e}")
+
+    rows = list(ws.iter_rows(values_only=True))
+    if len(rows) < 2:
+        raise HTTPException(status_code=400, detail="File must have a header row and at least one data row")
+
+    headers = [str(h).strip() if h is not None else "" for h in rows[0]]
+    if not any(headers):
+        raise HTTPException(status_code=400, detail="Header row is empty")
+
+    unique_key = UNIQUE_KEYS.get(collection)
+    inserted = 0
+    updated = 0
+    skipped = 0
+    errors = []
+
+    for idx, raw_row in enumerate(rows[1:], start=2):
+        record = {}
+        for h, v in zip(headers, raw_row):
+            if h and h != "_id":
+                record[h] = _coerce(v)
+        # Drop empty rows
+        if not any(v not in (None, "") for v in record.values()):
+            continue
+
+        record["imported_at"] = datetime.now(timezone.utc).isoformat()
+        record["imported_by"] = user["email"]
+
+        try:
+            if unique_key and record.get(unique_key):
+                res = await db[collection].update_one(
+                    {unique_key: record[unique_key]},
+                    {"$set": record},
+                    upsert=True
+                )
+                if res.upserted_id:
+                    inserted += 1
+                else:
+                    updated += 1
+            else:
+                await db[collection].insert_one(record)
+                inserted += 1
+        except Exception as e:
+            skipped += 1
+            errors.append({"row": idx, "error": str(e)[:200]})
+
+    summary = {"inserted": inserted, "updated": updated, "skipped": skipped, "total": inserted + updated + skipped}
+    if errors:
+        summary["errors"] = errors[:20]
+
+    await log_audit(db, user["email"], "IMPORT", resource, file.filename or "unknown", summary)
+    return summary

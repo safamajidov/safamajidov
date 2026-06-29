@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from datetime import datetime, timezone, timedelta
 from utils.auth_utils import get_current_user
@@ -8,6 +8,7 @@ from utils.audit import log_audit
 router = APIRouter()
 
 class PATTestCreate(BaseModel):
+    model_config = ConfigDict(extra="allow")
     equipment_id: str
     equipment_name: str
     test_date: str
@@ -16,6 +17,14 @@ class PATTestCreate(BaseModel):
     test_engineer: Optional[str] = None
     test_result: str = "PASS"
     notes: Optional[str] = None
+    # Extended fields
+    pat_id: Optional[str] = None
+    location: Optional[str] = None
+    owner: Optional[str] = None
+    test_methodology: Optional[str] = None
+    tester_calibration_due_date: Optional[str] = None
+    certificate_scan_file: Optional[str] = None
+    comments: Optional[str] = None
 
 def calc_status(re_test_due_date: str) -> str:
     try:

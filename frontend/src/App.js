@@ -1,27 +1,37 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 import { ListsProvider } from './contexts/ListsContext';
+import { BrandingProvider } from './contexts/BrandingContext';
 import './App.css';
 
+import Layout from './components/Layout';
+
+// Eagerly-loaded entry pages (small, used immediately)
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
-import Assets from './pages/Assets';
-import WorkOrders from './pages/WorkOrders';
-import Parts from './pages/Parts';
-import Tools from './pages/Tools';
-import Calibration from './pages/Calibration';
-import Training from './pages/Training';
-import Reports from './pages/Reports';
-import Settings from './pages/Settings';
-import Employees from './pages/Employees';
-import Projects from './pages/Projects';
-import OrderTracking from './pages/OrderTracking';
-import PATTests from './pages/PATTests';
-import Approvals from './pages/Approvals';
-import Reliability from './pages/Reliability';
 
-import Layout from './components/Layout';
+// Lazy-loaded modules for faster initial load
+const Assets = lazy(() => import('./pages/Assets'));
+const WorkOrders = lazy(() => import('./pages/WorkOrders'));
+const Parts = lazy(() => import('./pages/Parts'));
+const Tools = lazy(() => import('./pages/Tools'));
+const Calibration = lazy(() => import('./pages/Calibration'));
+const Training = lazy(() => import('./pages/Training'));
+const Reports = lazy(() => import('./pages/Reports'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Employees = lazy(() => import('./pages/Employees'));
+const Projects = lazy(() => import('./pages/Projects'));
+const OrderTracking = lazy(() => import('./pages/OrderTracking'));
+const PATTests = lazy(() => import('./pages/PATTests'));
+const Approvals = lazy(() => import('./pages/Approvals'));
+const Reliability = lazy(() => import('./pages/Reliability'));
+
+const LazyFallback = () => (
+  <div className="flex items-center justify-center min-h-[60vh] text-zinc-500 text-sm uppercase tracking-wider" data-testid="lazy-loading">
+    Loading…
+  </div>
+);
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -54,16 +64,22 @@ function App() {
 
   return (
     <Router>
-      <ListsProvider>
-        <Routes>
-          <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
-          {routes.map((r) => (
-            <Route key={r.path} path={r.path} element={
-              <ProtectedRoute><Layout>{r.element}</Layout></ProtectedRoute>
-            } />
-          ))}
-        </Routes>
-      </ListsProvider>
+      <BrandingProvider>
+        <ListsProvider>
+          <Routes>
+            <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+            {routes.map((r) => (
+              <Route key={r.path} path={r.path} element={
+                <ProtectedRoute>
+                  <Layout>
+                    <Suspense fallback={<LazyFallback />}>{r.element}</Suspense>
+                  </Layout>
+                </ProtectedRoute>
+              } />
+            ))}
+          </Routes>
+        </ListsProvider>
+      </BrandingProvider>
     </Router>
   );
 }

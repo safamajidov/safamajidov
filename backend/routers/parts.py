@@ -1,6 +1,6 @@
 """Parts inventory router with auto-trigger logic"""
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from datetime import datetime, timezone
 from utils.auth_utils import get_current_user
@@ -10,6 +10,7 @@ from utils.audit import log_audit
 router = APIRouter()
 
 class PartCreate(BaseModel):
+    model_config = ConfigDict(extra="allow")
     part_number: str
     description: str
     stock_location: Optional[str] = None
@@ -18,14 +19,79 @@ class PartCreate(BaseModel):
     reorder_point: float = 0
     unit_of_measure: str = "pcs"
     unit_cost: Optional[float] = None
+    # Extended fields
+    mmid: Optional[str] = None
+    brief_description: Optional[str] = None
+    category: Optional[str] = None
+    manufacturer: Optional[str] = None
+    model: Optional[str] = None
+    serial_number: Optional[str] = None
+    parent_asset_id: Optional[str] = None
+    asset_sub_type_id: Optional[str] = None
+    area_location_service: Optional[str] = None
+    preferred_supplier: Optional[str] = None
+    supplier_part_number: Optional[str] = None
+    lead_time_days: Optional[int] = None
+    criticality: Optional[str] = None
+    stock_item: Optional[bool] = None
+    condition_code: Optional[str] = None
+    maximum_stock: Optional[float] = None
+    required_quantity: Optional[float] = None
+    include_in_reorder_list: Optional[bool] = None
+    disable_part_adjustment: Optional[bool] = None
+    gl_account: Optional[str] = None
+    storage_location: Optional[str] = None
+    document_file_number: Optional[str] = None
+    page: Optional[str] = None
+    certificate_file: Optional[str] = None
+    image_path: Optional[str] = None
+    site_link: Optional[str] = None
+    eol_date: Optional[str] = None
+    eos_date: Optional[str] = None
+    ltb_date: Optional[str] = None
+    obsolescence_risk: Optional[str] = None
+    status: Optional[str] = None
 
 class PartUpdate(BaseModel):
+    model_config = ConfigDict(extra="allow")
     description: Optional[str] = None
     stock_location: Optional[str] = None
     on_hand_quantity: Optional[float] = None
     minimum_stock: Optional[float] = None
     reorder_point: Optional[float] = None
     unit_cost: Optional[float] = None
+    # Extended fields (all optional)
+    mmid: Optional[str] = None
+    brief_description: Optional[str] = None
+    category: Optional[str] = None
+    manufacturer: Optional[str] = None
+    model: Optional[str] = None
+    serial_number: Optional[str] = None
+    parent_asset_id: Optional[str] = None
+    asset_sub_type_id: Optional[str] = None
+    area_location_service: Optional[str] = None
+    preferred_supplier: Optional[str] = None
+    supplier_part_number: Optional[str] = None
+    lead_time_days: Optional[int] = None
+    criticality: Optional[str] = None
+    stock_item: Optional[bool] = None
+    condition_code: Optional[str] = None
+    maximum_stock: Optional[float] = None
+    required_quantity: Optional[float] = None
+    include_in_reorder_list: Optional[bool] = None
+    disable_part_adjustment: Optional[bool] = None
+    gl_account: Optional[str] = None
+    storage_location: Optional[str] = None
+    document_file_number: Optional[str] = None
+    page: Optional[str] = None
+    certificate_file: Optional[str] = None
+    image_path: Optional[str] = None
+    site_link: Optional[str] = None
+    eol_date: Optional[str] = None
+    eos_date: Optional[str] = None
+    ltb_date: Optional[str] = None
+    obsolescence_risk: Optional[str] = None
+    status: Optional[str] = None
 
 @router.get("")
 async def get_parts(request: Request):

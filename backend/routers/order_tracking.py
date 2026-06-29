@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from datetime import datetime, timezone
 from utils.auth_utils import get_current_user
@@ -8,6 +8,7 @@ from utils.audit import log_audit
 router = APIRouter()
 
 class OrderCreate(BaseModel):
+    model_config = ConfigDict(extra="allow")
     msr_title: str
     part_number: Optional[str] = None
     quantity: float
@@ -16,8 +17,12 @@ class OrderCreate(BaseModel):
     priority: str = "Medium"
     estimated_cost: Optional[float] = None
     notes: Optional[str] = None
+    cost: Optional[float] = None
+    mail_attachment: Optional[str] = None
+    comments: Optional[str] = None
 
 class OrderUpdate(BaseModel):
+    model_config = ConfigDict(extra="allow")
     order_status: Optional[str] = None
     msr_number: Optional[str] = None
     msr_date: Optional[str] = None
@@ -27,7 +32,10 @@ class OrderUpdate(BaseModel):
     po_date: Optional[str] = None
     delivery_date: Optional[str] = None
     actual_cost: Optional[float] = None
+    cost: Optional[float] = None
     notes: Optional[str] = None
+    mail_attachment: Optional[str] = None
+    comments: Optional[str] = None
 
 @router.get("")
 async def get_orders(request: Request):

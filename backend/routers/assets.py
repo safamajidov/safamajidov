@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List
 from datetime import datetime, timezone
 from bson import ObjectId
@@ -8,29 +8,43 @@ from utils.auth_utils import get_current_user
 router = APIRouter()
 
 class AssetCreate(BaseModel):
+    model_config = ConfigDict(extra="allow")
     asset_id: str
     description: str
     parent_asset_id: Optional[str] = None
+    asset_sub_type_id: Optional[str] = None
+    part_number: Optional[str] = None
+    serial_number: Optional[str] = None
+    manufacturer: Optional[str] = None
+    model: Optional[str] = None
+    area_location_service: Optional[str] = None  # Area/Location/Service
     category: str
     criticality: str
     status: str
-    manufacturer: Optional[str] = None
-    model: Optional[str] = None
-    serial_number: Optional[str] = None
+    asset_image_path: Optional[str] = None
+    document_file: Optional[str] = None
+    cost: Optional[float] = None
     location: Optional[str] = None
     discipline: Optional[str] = None
     project_wbs: Optional[str] = None
     installation_date: Optional[str] = None
 
 class AssetUpdate(BaseModel):
+    model_config = ConfigDict(extra="allow")
     description: Optional[str] = None
     parent_asset_id: Optional[str] = None
+    asset_sub_type_id: Optional[str] = None
+    part_number: Optional[str] = None
+    serial_number: Optional[str] = None
+    manufacturer: Optional[str] = None
+    model: Optional[str] = None
+    area_location_service: Optional[str] = None
     category: Optional[str] = None
     criticality: Optional[str] = None
     status: Optional[str] = None
-    manufacturer: Optional[str] = None
-    model: Optional[str] = None
-    serial_number: Optional[str] = None
+    asset_image_path: Optional[str] = None
+    document_file: Optional[str] = None
+    cost: Optional[float] = None
     location: Optional[str] = None
     discipline: Optional[str] = None
     project_wbs: Optional[str] = None

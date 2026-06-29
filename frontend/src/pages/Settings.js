@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { useBranding } from '../contexts/BrandingContext';
 import { useLists } from '../contexts/ListsContext';
 import { useTranslation } from 'react-i18next';
-import { Plus, Pencil, Trash, Users as UsersIcon, ShieldCheck, ListChecks, ClockCounterClockwise, X, Check, Database, Download, Upload } from '@phosphor-icons/react';
+import { Plus, Pencil, Trash, Users as UsersIcon, ShieldCheck, ListChecks, ClockCounterClockwise, X, Check, Database, Download, Upload, Palette, ListNumbers, FileXls, ArrowUp, ArrowDown, EyeSlash, Eye } from '@phosphor-icons/react';
+import { toast } from 'sonner';
 import Modal from '../components/Modal';
 import { FormField, TextInput, Select, FormActions } from '../components/FormFields';
 
@@ -10,6 +12,9 @@ const TABS = [
   { id: 'users', label: 'users', icon: UsersIcon },
   { id: 'roles', label: 'permissions', icon: ShieldCheck },
   { id: 'lists', label: 'lists', icon: ListChecks },
+  { id: 'branding', label: 'branding', icon: Palette },
+  { id: 'menu', label: 'menuOrder', icon: ListNumbers },
+  { id: 'import', label: 'excelImport', icon: FileXls },
   { id: 'audit', label: 'auditLog', icon: ClockCounterClockwise },
   { id: 'backup', label: 'backup', icon: Database }
 ];
@@ -414,6 +419,264 @@ function BackupTab() {
   );
 }
 
+function BrandingTab() {
+  const { api } = useAuth();
+  const { branding, reload } = useBranding();
+  const [form, setForm] = useState(branding);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { setForm(branding); }, [branding]);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.put('/api/settings/branding', form);
+      await reload();
+      toast.success('Branding updated');
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to save');
+    } finally { setSaving(false); }
+  };
+
+  return (
+    <div className="space-y-4" data-testid="branding-tab">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Site Name</label>
+          <input type="text" value={form.site_name || ''} onChange={(e) => setForm({...form, site_name: e.target.value})} className="input-field w-full" data-testid="branding-site-name" />
+        </div>
+        <div>
+          <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Company Name</label>
+          <input type="text" value={form.company_name || ''} onChange={(e) => setForm({...form, company_name: e.target.value})} className="input-field w-full" data-testid="branding-company" />
+        </div>
+        <div>
+          <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Tagline</label>
+          <input type="text" value={form.tagline || ''} onChange={(e) => setForm({...form, tagline: e.target.value})} className="input-field w-full" />
+        </div>
+        <div>
+          <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Primary Color (hex)</label>
+          <div className="flex items-center gap-2">
+            <input type="color" value={form.primary_color || '#facc15'} onChange={(e) => setForm({...form, primary_color: e.target.value})} className="h-10 w-14 border border-zinc-800 bg-zinc-900" />
+            <input type="text" value={form.primary_color || ''} onChange={(e) => setForm({...form, primary_color: e.target.value})} className="input-field flex-1" data-testid="branding-color" />
+          </div>
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Logo URL</label>
+          <input type="text" value={form.logo_url || ''} onChange={(e) => setForm({...form, logo_url: e.target.value})} placeholder="https://…/logo.png" className="input-field w-full" data-testid="branding-logo" />
+        </div>
+      </div>
+
+      <div className="pt-6 mt-6 border-t border-zinc-800">
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-yellow-400 mb-4">Login Page</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Login Title</label>
+            <input type="text" value={form.login_title || ''} onChange={(e) => setForm({...form, login_title: e.target.value})} className="input-field w-full" data-testid="branding-login-title" />
+          </div>
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Login Subtitle</label>
+            <input type="text" value={form.login_subtitle || ''} onChange={(e) => setForm({...form, login_subtitle: e.target.value})} className="input-field w-full" />
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Login Background URL (optional)</label>
+            <input type="text" value={form.login_background_url || ''} onChange={(e) => setForm({...form, login_background_url: e.target.value})} placeholder="https://…/background.jpg" className="input-field w-full" />
+          </div>
+          <div className="md:col-span-2 flex items-center gap-2">
+            <input type="checkbox" id="show-creds" checked={!!form.login_show_default_credentials} onChange={(e) => setForm({...form, login_show_default_credentials: e.target.checked})} className="accent-yellow-400" />
+            <label htmlFor="show-creds" className="text-sm text-zinc-300">Show default credentials on login page</label>
+          </div>
+        </div>
+      </div>
+
+      <div className="pt-4">
+        <button onClick={save} disabled={saving} className="btn-primary" data-testid="branding-save-btn">{saving ? 'Saving…' : 'Save Branding'}</button>
+      </div>
+    </div>
+  );
+}
+
+const MENU_LABELS = {
+  '/': 'Dashboard', '/assets': 'Assets', '/work-orders': 'Work Orders', '/parts': 'Parts',
+  '/tools': 'Tools', '/employees': 'Employees', '/projects': 'Project Info',
+  '/order-tracking': 'Order Tracking', '/pat-tests': 'PAT Tests', '/calibration': 'Calibration',
+  '/training': 'Training', '/approvals': 'Approvals', '/reliability': 'Reliability',
+  '/reports': 'Reports', '/settings': 'Settings'
+};
+
+function MenuOrderTab() {
+  const { api } = useAuth();
+  const [config, setConfig] = useState({ order: Object.keys(MENU_LABELS), hidden: [] });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { load(); }, []);
+
+  const load = async () => {
+    try {
+      const { data } = await api.get('/api/settings/menu-order');
+      const order = Array.isArray(data.order) && data.order.length > 0 ? data.order : Object.keys(MENU_LABELS);
+      const fullOrder = [...order, ...Object.keys(MENU_LABELS).filter((p) => !order.includes(p))];
+      setConfig({ order: fullOrder, hidden: data.hidden || [] });
+    } catch (e) { console.warn('load menu order failed', e); }
+  };
+
+  const move = (idx, dir) => {
+    const newIdx = idx + dir;
+    if (newIdx < 0 || newIdx >= config.order.length) return;
+    const next = [...config.order];
+    [next[idx], next[newIdx]] = [next[newIdx], next[idx]];
+    setConfig({ ...config, order: next });
+  };
+
+  const toggleHidden = (path) => {
+    if (path === '/settings') { toast.warning('Settings menu cannot be hidden'); return; }
+    const hidden = config.hidden.includes(path)
+      ? config.hidden.filter((p) => p !== path)
+      : [...config.hidden, path];
+    setConfig({ ...config, hidden });
+  };
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.put('/api/settings/menu-order', { order: config.order, hidden: config.hidden });
+      toast.success('Menu order saved. Reload to see in sidebar.');
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Save failed');
+    } finally { setSaving(false); }
+  };
+
+  const reset = async () => {
+    if (!window.confirm('Reset to default order?')) return;
+    setConfig({ order: Object.keys(MENU_LABELS), hidden: [] });
+  };
+
+  return (
+    <div className="space-y-4" data-testid="menu-order-tab">
+      <p className="text-xs text-zinc-500">Drag with arrows to reorder. Eye icon to show/hide menu items (except Settings).</p>
+      <div className="border border-zinc-800">
+        {config.order.map((path, idx) => (
+          <div key={path} className="flex items-center justify-between p-3 border-b border-zinc-800 hover:bg-zinc-900" data-testid={`menu-row-${path.replace('/', 'root').replace(/\//g, '-')}`}>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-zinc-600 font-mono w-6">{idx + 1}</span>
+              <span className={`text-sm ${config.hidden.includes(path) ? 'text-zinc-600 line-through' : ''}`}>{MENU_LABELS[path] || path}</span>
+              <span className="text-xs text-zinc-600 font-mono">{path}</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button onClick={() => move(idx, -1)} disabled={idx === 0} className="p-1.5 text-zinc-400 hover:text-yellow-400 disabled:opacity-30" title="Move up" data-testid={`menu-up-${idx}`}>
+                <ArrowUp size={14} />
+              </button>
+              <button onClick={() => move(idx, 1)} disabled={idx === config.order.length - 1} className="p-1.5 text-zinc-400 hover:text-yellow-400 disabled:opacity-30" title="Move down" data-testid={`menu-down-${idx}`}>
+                <ArrowDown size={14} />
+              </button>
+              <button onClick={() => toggleHidden(path)} className="p-1.5 text-zinc-400 hover:text-yellow-400" title={config.hidden.includes(path) ? 'Show' : 'Hide'} data-testid={`menu-toggle-${idx}`}>
+                {config.hidden.includes(path) ? <EyeSlash size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <button onClick={save} disabled={saving} className="btn-primary" data-testid="menu-save-btn">{saving ? 'Saving…' : 'Save Menu Order'}</button>
+        <button onClick={reset} className="btn-secondary">Reset to Default</button>
+      </div>
+    </div>
+  );
+}
+
+const IMPORT_RESOURCES = [
+  { id: 'work-orders', label: 'Work Orders' },
+  { id: 'assets', label: 'Assets' },
+  { id: 'parts', label: 'Parts' },
+  { id: 'employees', label: 'Employees' },
+  { id: 'projects', label: 'Project Info' },
+  { id: 'order-tracking', label: 'Order Tracking' },
+  { id: 'pat-tests', label: 'PAT Tests' },
+  { id: 'training', label: 'Training' },
+  { id: 'tools', label: 'Tools' },
+  { id: 'calibration', label: 'Calibration' },
+];
+
+function ExcelImportTab() {
+  const { api } = useAuth();
+  const [resource, setResource] = useState('assets');
+  const [file, setFile] = useState(null);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const handleImport = async () => {
+    if (!file) { toast.error('Select an .xlsx file first'); return; }
+    setBusy(true); setResult(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const { data } = await api.post(`/api/reports/${resource}/import-xlsx`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setResult(data);
+      toast.success(`Imported: ${data.inserted} new, ${data.updated} updated, ${data.skipped} skipped`);
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Import failed');
+    } finally { setBusy(false); }
+  };
+
+  const downloadTemplate = async () => {
+    try {
+      const { data } = await api.get(`/api/reports/${resource}/xlsx`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(data);
+      const a = document.createElement('a');
+      a.href = url; a.download = `${resource}_template.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error('Template download failed');
+    }
+  };
+
+  return (
+    <div className="space-y-4" data-testid="excel-import-tab">
+      <p className="text-xs text-zinc-500">Excel-dən kütləvi məlumat yüklə. Excel-də başlıq sətrindəki sahə adları DB sahələrinə uyğun olmalıdır (məs. <code className="text-yellow-400">asset_id, description, category</code>). Mövcud qeyd unikal açar ilə tapılsa yenilənir, yoxsa yenisi yaradılır.</p>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Module / Menu</label>
+          <select value={resource} onChange={(e) => setResource(e.target.value)} className="input-field w-full" data-testid="import-resource-select">
+            {IMPORT_RESOURCES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Excel File (.xlsx)</label>
+          <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0])} className="input-field w-full" data-testid="import-file-input" />
+        </div>
+      </div>
+
+      <div className="flex gap-2 flex-wrap">
+        <button onClick={handleImport} disabled={busy || !file} className="btn-primary flex items-center gap-2" data-testid="import-submit-btn">
+          <Upload size={16} /> {busy ? 'Importing…' : 'Import to Database'}
+        </button>
+        <button onClick={downloadTemplate} className="btn-secondary flex items-center gap-2" data-testid="download-template-btn">
+          <Download size={16} /> Download Current Data as Template
+        </button>
+      </div>
+
+      {result && (
+        <div className="mt-4 p-4 bg-zinc-900 border border-zinc-800 text-sm" data-testid="import-result">
+          <p className="font-semibold mb-2 text-yellow-400">Import Summary</p>
+          <ul className="text-xs space-y-1 font-mono">
+            <li>Inserted (new): <span className="text-green-400">{result.inserted}</span></li>
+            <li>Updated (existing): <span className="text-blue-400">{result.updated}</span></li>
+            <li>Skipped (errors): <span className="text-red-400">{result.skipped}</span></li>
+            <li>Total: <span className="text-zinc-300">{result.total}</span></li>
+          </ul>
+          {result.errors && result.errors.length > 0 && (
+            <details className="mt-3">
+              <summary className="text-xs text-red-400 cursor-pointer">View {result.errors.length} error(s)</summary>
+              <pre className="mt-2 text-[10px] text-zinc-400 overflow-x-auto">{JSON.stringify(result.errors, null, 2)}</pre>
+            </details>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Settings() {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('users');
@@ -448,6 +711,9 @@ function Settings() {
         {activeTab === 'users' && <UsersTab />}
         {activeTab === 'roles' && <PermissionsTab />}
         {activeTab === 'lists' && <ListsTab />}
+        {activeTab === 'branding' && <BrandingTab />}
+        {activeTab === 'menu' && <MenuOrderTab />}
+        {activeTab === 'import' && <ExcelImportTab />}
         {activeTab === 'audit' && <AuditTab />}
         {activeTab === 'backup' && <BackupTab />}
       </div>

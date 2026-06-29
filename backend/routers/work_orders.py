@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List
 from datetime import datetime, timezone
 from utils.auth_utils import get_current_user
@@ -9,20 +9,34 @@ from utils.notifications import create_notification, notify_role
 router = APIRouter()
 
 class WorkOrderCreate(BaseModel):
+    model_config = ConfigDict(extra="allow")
     work_title: str
     maintenance_type: str
     work_type: str
     priority: str
-    asset_ids: List[str]  # Multi-asset support
+    asset_ids: List[str]
     assigned_to: Optional[str] = None
-    assigned_to_team: Optional[List[str]] = None  # Multi-assignee
+    assigned_to_team: Optional[List[str]] = None
     frequency: Optional[str] = None
     target_date: Optional[str] = None
     description: Optional[str] = None
     estimated_hours: Optional[float] = None
     project_wbs: Optional[str] = None
+    # Extended fields
+    request_no: Optional[str] = None
+    asset_sub_type_id: Optional[str] = None
+    discipline: Optional[str] = None
+    area_location_service: Optional[str] = None
+    job_plan_file: Optional[str] = None
+    permit_no: Optional[str] = None
+    isolation_no: Optional[str] = None
+    materials: Optional[str] = None
+    tools: Optional[str] = None
+    client_representative: Optional[str] = None
+    remarks: Optional[str] = None
 
 class WorkOrderUpdate(BaseModel):
+    model_config = ConfigDict(extra="allow")
     work_title: Optional[str] = None
     work_type: Optional[str] = None
     priority: Optional[str] = None
@@ -33,11 +47,27 @@ class WorkOrderUpdate(BaseModel):
     start_date: Optional[str] = None
     work_completion_date: Optional[str] = None
     man_hours: Optional[float] = None
+    downtime_hours: Optional[float] = None
+    operation_hours: Optional[float] = None
     actual_cost: Optional[float] = None
     remarks: Optional[str] = None
     failure_mode: Optional[str] = None
     root_cause: Optional[str] = None
     corrective_action: Optional[str] = None
+    # Extended
+    request_no: Optional[str] = None
+    asset_sub_type_id: Optional[str] = None
+    discipline: Optional[str] = None
+    area_location_service: Optional[str] = None
+    job_plan_file: Optional[str] = None
+    permit_no: Optional[str] = None
+    isolation_no: Optional[str] = None
+    materials: Optional[str] = None
+    tools: Optional[str] = None
+    report_file: Optional[str] = None
+    prework_postwork_photo: Optional[str] = None
+    client_representative: Optional[str] = None
+    closed_by: Optional[str] = None
 
 
 async def _generate_wo_no(db, maintenance_type: str) -> str:

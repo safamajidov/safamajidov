@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useBranding } from '../contexts/BrandingContext';
 import { useTranslation } from 'react-i18next';
-import { Toaster, toast } from 'sonner';
+import { Toaster } from 'sonner';
 import { useNotificationWebSocket } from '../hooks/useNotificationWebSocket';
 import { 
   House, Package, ClipboardText, Wrench, Toolbox, GraduationCap, 
@@ -14,10 +15,12 @@ function Layout({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout, api } = useAuth();
+  const { branding } = useBranding();
   const { t, i18n } = useTranslation();
   const [notifications, setNotifications] = useState([]);
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [menuConfig, setMenuConfig] = useState({ order: null, hidden: [] });
 
   // WebSocket real-time notifications (with polling fallback)
   useNotificationWebSocket((newNotif) => {
@@ -27,6 +30,7 @@ function Layout({ children }) {
   useEffect(() => {
     if (!user) return;
     loadNotifications();
+    loadMenuConfig();
     const interval = setInterval(loadNotifications, 30000);
     return () => clearInterval(interval);
   }, [user]);
@@ -38,6 +42,13 @@ function Layout({ children }) {
       const { data } = await api.get('/api/notifications');
       setNotifications(data);
     } catch (e) { console.warn('Failed to load notifications', e); }
+  };
+
+  const loadMenuConfig = async () => {
+    try {
+      const { data } = await api.get('/api/settings/menu-order');
+      setMenuConfig({ order: data.order || null, hidden: data.hidden || [] });
+    } catch (e) { console.warn('Failed to load menu config', e); }
   };
 
   const markAllRead = async () => {
@@ -58,14 +69,14 @@ function Layout({ children }) {
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
-  const menuItems = [
+  const baseMenuItems = useMemo(() => [
     { path: '/', icon: House, label: t('dashboard') },
     { path: '/assets', icon: Package, label: t('assets') },
     { path: '/work-orders', icon: ClipboardText, label: t('workOrders') },
     { path: '/parts', icon: Wrench, label: t('parts') },
     { path: '/tools', icon: Toolbox, label: t('tools') },
     { path: '/employees', icon: Users, label: t('employees') },
-    { path: '/projects', icon: Briefcase, label: t('projects') },
+    { path: '/projects', icon: Briefcase, label: t('projectInfo') || t('projects') || 'Project Info' },
     { path: '/order-tracking', icon: ShoppingCart, label: t('orderTracking') },
     { path: '/pat-tests', icon: Lightning, label: t('patTests') },
     { path: '/calibration', icon: ChartLine, label: t('calibration') },
@@ -74,7 +85,26 @@ function Layout({ children }) {
     { path: '/reliability', icon: ChartBar, label: t('reliability') },
     { path: '/reports', icon: FileText, label: t('reports') },
     { path: '/settings', icon: Gear, label: t('settings') },
-  ];
+  ], [t]);
+
+  // Apply admin-configured order and hidden flags
+  const menuItems = useMemo(() => {
+    const map = new Map(baseMenuItems.map((m) => [m.path, m]));
+    const hidden = new Set(menuConfig.hidden || []);
+    // Settings is only visible to Admin (and never hidden via this setting for safety)
+    if (user?.role !== 'Admin') hidden.add('/settings');
+
+    let ordered = [];
+    if (Array.isArray(menuConfig.order) && menuConfig.order.length > 0) {
+      menuConfig.order.forEach((p) => { if (map.has(p) && !hidden.has(p)) ordered.push(map.get(p)); });
+      baseMenuItems.forEach((m) => {
+        if (!menuConfig.order.includes(m.path) && !hidden.has(m.path)) ordered.push(m);
+      });
+    } else {
+      ordered = baseMenuItems.filter((m) => !hidden.has(m.path));
+    }
+    return ordered;
+  }, [baseMenuItems, menuConfig, user]);
 
   const currentTitle = menuItems.find(item => item.path === '/' ? location.pathname === '/' : location.pathname.startsWith(item.path))?.label || 'CMMS';
 
@@ -90,9 +120,14 @@ function Layout({ children }) {
       {/* Sidebar */}
       <div className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`} data-testid="sidebar">
         <div className="p-6 border-b border-zinc-800 flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-yellow-400 tracking-tight">CMMS</h1>
-            <p className="text-xs text-zinc-500 uppercase tracking-wider mt-1">GLENSOL</p>
+          <div className="flex items-center gap-3">
+            {branding.logo_url ? (
+              <img src={branding.logo_url} alt="Logo" className="h-8 w-auto" data-testid="sidebar-logo" />
+            ) : null}
+            <div>
+              <h1 className="text-xl font-bold tracking-tight" style={{ color: branding.primary_color || '#facc15' }} data-testid="sidebar-site-name">{branding.site_name || 'CMMS'}</h1>
+              <p className="text-xs text-zinc-500 uppercase tracking-wider mt-1">{branding.company_name || 'GLENSOL'}</p>
+            </div>
           </div>
           <button onClick={() => setMobileMenuOpen(false)} className="lg:hidden text-zinc-400">
             <X size={20} />
