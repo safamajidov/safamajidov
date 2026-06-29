@@ -1,68 +1,105 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { useLists } from '../contexts/ListsContext';
 import { useTranslation } from 'react-i18next';
-import { Plus, Pencil, Trash } from '@phosphor-icons/react';
+import { Plus, Pencil, Trash, MagnifyingGlass } from '@phosphor-icons/react';
+import Modal from '../components/Modal';
+import { FormField, TextInput, Select, TextArea, FormActions } from '../components/FormFields';
 
 function Assets() {
   const { api } = useAuth();
+  const { lists } = useLists();
   const { t } = useTranslation();
   const [assets, setAssets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({});
+  const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    loadAssets();
-  }, []);
+  useEffect(() => { loadAssets(); }, []);
 
   const loadAssets = async () => {
     try {
       const { data } = await api.get('/api/assets');
       setAssets(data);
-    } catch (error) {
-      console.error('Failed to load assets:', error);
-    } finally {
-      setLoading(false);
+    } catch (e) { console.error(e); }
+    finally { setLoading(false); }
+  };
+
+  const openCreate = () => {
+    setEditing(null);
+    setForm({ status: 'Active', criticality: 'Medium' });
+    setModalOpen(true);
+  };
+
+  const openEdit = (asset) => {
+    setEditing(asset);
+    setForm({ ...asset });
+    setModalOpen(true);
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      if (editing) {
+        const { asset_id, ...updateData } = form;
+        await api.put(`/api/assets/${editing.asset_id}`, updateData);
+      } else {
+        await api.post('/api/assets', form);
+      }
+      setModalOpen(false);
+      loadAssets();
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Save failed');
+    } finally { setSaving(false); }
+  };
+
+  const handleDelete = async (assetId) => {
+    if (!window.confirm(`Delete asset ${assetId}?`)) return;
+    try {
+      await api.delete(`/api/assets/${assetId}`);
+      loadAssets();
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Delete failed');
     }
   };
 
-  const filteredAssets = assets.filter(asset =>
-    asset.asset_id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    asset.description?.toLowerCase().includes(searchTerm.toLowerCase())
+  const filtered = assets.filter(a =>
+    a.asset_id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    a.description?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  if (loading) {
-    return <div className="text-zinc-400">{t('loading')}</div>;
-  }
+  if (loading) return <div className="text-zinc-400">{t('loading')}</div>;
 
   return (
     <div className="space-y-6" data-testid="assets-page">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{t('assets')}</h1>
-          <p className="text-sm text-zinc-400 mt-1">{assets.length} {t('assets').toLowerCase()}</p>
+          <p className="text-sm text-zinc-400 mt-1 font-mono">{assets.length} items</p>
         </div>
-        <button className="btn-primary flex items-center gap-2" data-testid="create-asset-btn">
-          <Plus size={18} weight="bold" />
-          {t('create')}
+        <button onClick={openCreate} className="btn-primary flex items-center gap-2" data-testid="create-asset-btn">
+          <Plus size={18} weight="bold" /> {t('create')}
         </button>
       </div>
 
-      {/* Search */}
-      <div>
+      <div className="relative">
+        <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
         <input
           type="text"
           placeholder={t('search')}
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="input-field w-full md:w-96"
+          className="input-field w-full md:w-96 pl-9"
           data-testid="asset-search-input"
         />
       </div>
 
-      {/* Assets Table */}
       <div className="card p-6">
-        {filteredAssets.length === 0 ? (
+        {filtered.length === 0 ? (
           <p className="text-zinc-500 text-sm">{t('noData')}</p>
         ) : (
           <div className="overflow-x-auto">
@@ -79,34 +116,24 @@ function Assets() {
                 </tr>
               </thead>
               <tbody>
-                {filteredAssets.map((asset) => (
-                  <tr key={asset.asset_id} className="table-row">
-                    <td className="py-2 px-3 font-mono">{asset.asset_id}</td>
-                    <td className="py-2 px-3">{asset.description}</td>
-                    <td className="py-2 px-3">{asset.category}</td>
+                {filtered.map((a) => (
+                  <tr key={a.asset_id} className="table-row">
+                    <td className="py-2 px-3 font-mono">{a.asset_id}</td>
+                    <td className="py-2 px-3">{a.description}</td>
+                    <td className="py-2 px-3 text-zinc-400">{a.category}</td>
                     <td className="py-2 px-3">
                       <span className={`text-xs px-2 py-1 ${
-                        asset.criticality === 'Critical' ? 'bg-red-500/20 text-red-400' :
-                        asset.criticality === 'High' ? 'bg-yellow-500/20 text-yellow-400' :
+                        a.criticality === 'Critical' ? 'bg-red-500/20 text-red-400' :
+                        a.criticality === 'High' ? 'bg-yellow-500/20 text-yellow-400' :
                         'bg-zinc-800 text-zinc-300'
-                      }`}>
-                        {asset.criticality}
-                      </span>
+                      }`}>{a.criticality}</span>
                     </td>
-                    <td className="py-2 px-3">{asset.location}</td>
-                    <td className="py-2 px-3">
-                      <span className="text-xs px-2 py-1 bg-zinc-800 text-zinc-300">
-                        {asset.status}
-                      </span>
-                    </td>
+                    <td className="py-2 px-3 text-zinc-400">{a.location}</td>
+                    <td className="py-2 px-3"><span className="text-xs px-2 py-1 bg-zinc-800 text-zinc-300">{a.status}</span></td>
                     <td className="py-2 px-3 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <button className="p-1.5 text-zinc-400 hover:text-yellow-400 transition-colors" data-testid={`edit-asset-${asset.asset_id}`}>
-                          <Pencil size={16} />
-                        </button>
-                        <button className="p-1.5 text-zinc-400 hover:text-red-400 transition-colors" data-testid={`delete-asset-${asset.asset_id}`}>
-                          <Trash size={16} />
-                        </button>
+                      <div className="flex items-center justify-end gap-1">
+                        <button onClick={() => openEdit(a)} className="p-1.5 text-zinc-400 hover:text-yellow-400" data-testid={`edit-asset-${a.asset_id}`}><Pencil size={16} /></button>
+                        <button onClick={() => handleDelete(a.asset_id)} className="p-1.5 text-zinc-400 hover:text-red-400" data-testid={`delete-asset-${a.asset_id}`}><Trash size={16} /></button>
                       </div>
                     </td>
                   </tr>
@@ -116,6 +143,50 @@ function Assets() {
           </div>
         )}
       </div>
+
+      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `${t('edit')}: ${editing.asset_id}` : t('create') + ' ' + t('assets')} size="lg">
+        <form onSubmit={handleSave} data-testid="asset-form">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <FormField label={t('assetId')} required>
+              <TextInput value={form.asset_id} onChange={(v) => setForm({...form, asset_id: v})} required disabled={!!editing} data-testid="asset-id-input" />
+            </FormField>
+            <FormField label={t('description')} required>
+              <TextInput value={form.description} onChange={(v) => setForm({...form, description: v})} required data-testid="asset-description-input" />
+            </FormField>
+            <FormField label={t('category')} required>
+              <Select value={form.category} onChange={(v) => setForm({...form, category: v})} options={lists.asset_categories || []} required />
+            </FormField>
+            <FormField label={t('criticality')} required>
+              <Select value={form.criticality} onChange={(v) => setForm({...form, criticality: v})} options={lists.criticalities || []} required />
+            </FormField>
+            <FormField label={t('status')} required>
+              <Select value={form.status} onChange={(v) => setForm({...form, status: v})} options={lists.asset_statuses || []} required />
+            </FormField>
+            <FormField label={t('location')}>
+              <TextInput value={form.location} onChange={(v) => setForm({...form, location: v})} />
+            </FormField>
+            <FormField label={t('manufacturer')}>
+              <TextInput value={form.manufacturer} onChange={(v) => setForm({...form, manufacturer: v})} />
+            </FormField>
+            <FormField label={t('model')}>
+              <TextInput value={form.model} onChange={(v) => setForm({...form, model: v})} />
+            </FormField>
+            <FormField label={t('serialNumber')}>
+              <TextInput value={form.serial_number} onChange={(v) => setForm({...form, serial_number: v})} />
+            </FormField>
+            <FormField label="Discipline">
+              <Select value={form.discipline} onChange={(v) => setForm({...form, discipline: v})} options={lists.disciplines || []} />
+            </FormField>
+            <FormField label="Parent Asset ID">
+              <Select value={form.parent_asset_id} onChange={(v) => setForm({...form, parent_asset_id: v})} options={assets.filter(a => a.asset_id !== form.asset_id).map(a => a.asset_id)} />
+            </FormField>
+            <FormField label={t('projectWbs')}>
+              <Select value={form.project_wbs} onChange={(v) => setForm({...form, project_wbs: v})} options={lists.project_wbs_list || []} />
+            </FormField>
+          </div>
+          <FormActions onCancel={() => setModalOpen(false)} loading={saving} />
+        </form>
+      </Modal>
     </div>
   );
 }

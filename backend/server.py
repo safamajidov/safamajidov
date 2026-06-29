@@ -1,36 +1,50 @@
 from dotenv import load_dotenv
 load_dotenv()
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 from contextlib import asynccontextmanager
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from routers import auth, assets, work_orders, parts, tools, calibration, training, reliability, dashboard, notifications, reports, lists_router, settings
-from utils.seed import seed_admin, seed_lists
+from routers import (
+    auth, assets, work_orders, parts, tools, calibration, training,
+    reliability, dashboard, notifications, reports, lists_router, settings,
+    employees, projects, order_tracking, pat_tests, users, audit_log
+)
+from utils.seed import seed_admin, seed_lists, seed_role_permissions
+from utils.scheduler import run_pm_auto_generation, run_daily_alerts
+
+scheduler = AsyncIOScheduler()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup
     app.mongodb_client = AsyncIOMotorClient(os.environ.get("MONGO_URL"))
     app.mongodb = app.mongodb_client[os.environ.get("DB_NAME")]
     
-    # Create indexes
     await app.mongodb.users.create_index("email", unique=True)
     await app.mongodb.password_reset_tokens.create_index("expires_at", expireAfterSeconds=0)
     await app.mongodb.login_attempts.create_index("identifier")
     await app.mongodb.assets.create_index("asset_id", unique=True)
     await app.mongodb.work_orders.create_index("work_order_no", unique=True)
     await app.mongodb.parts.create_index("part_number", unique=True)
+    await app.mongodb.employees.create_index("employee_id", unique=True)
+    await app.mongodb.projects.create_index("project_wbs", unique=True)
+    await app.mongodb.audit_log.create_index("timestamp")
     
-    # Seed admin and lists
     await seed_admin(app.mongodb)
     await seed_lists(app.mongodb)
+    await seed_role_permissions(app.mongodb)
+    
+    # Schedule daily jobs
+    scheduler.add_job(run_pm_auto_generation, "cron", hour=1, minute=0, args=[app.mongodb])
+    scheduler.add_job(run_daily_alerts, "cron", hour=2, minute=0, args=[app.mongodb])
+    scheduler.start()
     
     yield
     
-    # Shutdown
+    scheduler.shutdown()
     app.mongodb_client.close()
 
 app = FastAPI(lifespan=lifespan)
@@ -60,3 +74,9 @@ app.include_router(notifications.router, prefix="/api/notifications", tags=["not
 app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
 app.include_router(lists_router.router, prefix="/api/lists", tags=["lists"])
 app.include_router(settings.router, prefix="/api/settings", tags=["settings"])
+app.include_router(employees.router, prefix="/api/employees", tags=["employees"])
+app.include_router(projects.router, prefix="/api/projects", tags=["projects"])
+app.include_router(order_tracking.router, prefix="/api/order-tracking", tags=["order-tracking"])
+app.include_router(pat_tests.router, prefix="/api/pat-tests", tags=["pat-tests"])
+app.include_router(users.router, prefix="/api/users", tags=["users"])
+app.include_router(audit_log.router, prefix="/api/audit-log", tags=["audit-log"])

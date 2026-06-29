@@ -1,14 +1,362 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import { useLists } from '../contexts/ListsContext';
 import { useTranslation } from 'react-i18next';
+import { Plus, Pencil, Trash, Users as UsersIcon, ShieldCheck, ListChecks, ClockCounterClockwise, X, Check } from '@phosphor-icons/react';
+import Modal from '../components/Modal';
+import { FormField, TextInput, Select, FormActions } from '../components/FormFields';
+
+const TABS = [
+  { id: 'users', label: 'users', icon: UsersIcon },
+  { id: 'roles', label: 'permissions', icon: ShieldCheck },
+  { id: 'lists', label: 'lists', icon: ListChecks },
+  { id: 'audit', label: 'auditLog', icon: ClockCounterClockwise }
+];
+
+function UsersTab() {
+  const { api } = useAuth();
+  const { lists } = useLists();
+  const { t } = useTranslation();
+  const [users, setUsers] = useState([]);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { load(); }, []);
+  const load = async () => {
+    try { const { data } = await api.get('/api/users'); setUsers(data); } catch (e) { console.error(e); }
+  };
+
+  const openCreate = () => { setEditing(null); setForm({ role: 'Technician', status: 'Active' }); setModalOpen(true); };
+  const openEdit = (u) => { setEditing(u); setForm({ ...u, password: '' }); setModalOpen(true); };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      if (editing) {
+        const { _id, email, password, ...rest } = form;
+        const payload = { ...rest };
+        if (password && password.length > 0) payload.password = password;
+        await api.put(`/api/users/${editing._id}`, payload);
+      } else {
+        await api.post('/api/users', form);
+      }
+      setModalOpen(false); load();
+    } catch (err) { alert(err.response?.data?.detail || 'Save failed'); }
+    finally { setSaving(false); }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm('Delete user?')) return;
+    try { await api.delete(`/api/users/${id}`); load(); }
+    catch (err) { alert(err.response?.data?.detail || 'Delete failed'); }
+  };
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-4">
+        <p className="text-sm text-zinc-400 font-mono">{users.length} users</p>
+        <button onClick={openCreate} className="btn-primary flex items-center gap-2" data-testid="create-user-btn">
+          <Plus size={18} weight="bold" /> Add User
+        </button>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-zinc-800 text-zinc-400">
+              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">{t('email')}</th>
+              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">{t('firstName')} {t('lastName')}</th>
+              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">{t('role')}</th>
+              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">{t('department')}</th>
+              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">{t('status')}</th>
+              <th className="text-right py-3 px-3 font-semibold uppercase tracking-wider text-xs">{t('actions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((u) => (
+              <tr key={u._id} className="table-row">
+                <td className="py-2 px-3 font-mono text-xs">{u.email}</td>
+                <td className="py-2 px-3">{u.first_name} {u.last_name}</td>
+                <td className="py-2 px-3"><span className="text-xs px-2 py-1 bg-yellow-500/10 text-yellow-400">{u.role}</span></td>
+                <td className="py-2 px-3 text-zinc-400">{u.department || '-'}</td>
+                <td className="py-2 px-3"><span className="text-xs px-2 py-1 bg-zinc-800">{u.status}</span></td>
+                <td className="py-2 px-3 text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    <button onClick={() => openEdit(u)} className="p-1.5 text-zinc-400 hover:text-yellow-400"><Pencil size={16} /></button>
+                    <button onClick={() => handleDelete(u._id)} className="p-1.5 text-zinc-400 hover:text-red-400"><Trash size={16} /></button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `Edit User: ${editing.email}` : 'Add User'}>
+        <form onSubmit={handleSave}>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <FormField label={t('email')} required><TextInput type="email" value={form.email} onChange={(v) => setForm({...form, email: v})} required disabled={!!editing} /></FormField>
+            <FormField label={t('password')} required={!editing}><TextInput type="password" value={form.password} onChange={(v) => setForm({...form, password: v})} required={!editing} placeholder={editing ? 'Leave empty to keep current' : ''} /></FormField>
+            <FormField label={t('firstName')} required><TextInput value={form.first_name} onChange={(v) => setForm({...form, first_name: v})} required /></FormField>
+            <FormField label={t('lastName')} required><TextInput value={form.last_name} onChange={(v) => setForm({...form, last_name: v})} required /></FormField>
+            <FormField label={t('role')} required><Select value={form.role} onChange={(v) => setForm({...form, role: v})} options={lists.roles || []} required /></FormField>
+            <FormField label={t('department')}><Select value={form.department} onChange={(v) => setForm({...form, department: v})} options={lists.departments || []} /></FormField>
+            <FormField label={t('jobTitle')}><TextInput value={form.job_title} onChange={(v) => setForm({...form, job_title: v})} /></FormField>
+            <FormField label={t('status')}><Select value={form.status} onChange={(v) => setForm({...form, status: v})} options={['Active', 'Inactive']} /></FormField>
+          </div>
+          <FormActions onCancel={() => setModalOpen(false)} loading={saving} />
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+function PermissionsTab() {
+  const { api } = useAuth();
+  const [perms, setPerms] = useState([]);
+
+  useEffect(() => { load(); }, []);
+  const load = async () => {
+    try { const { data } = await api.get('/api/users/permissions/all'); setPerms(data); } catch (e) { console.error(e); }
+  };
+
+  const toggle = async (role, module, perm) => {
+    const entry = perms.find(p => p.role === role && p.module === module);
+    if (!entry) return;
+    const newPerms = { ...entry.permissions, [perm]: !entry.permissions[perm] };
+    try {
+      await api.put('/api/users/permissions', { role, module, permissions: newPerms });
+      load();
+    } catch (err) { alert('Failed'); }
+  };
+
+  const roles = [...new Set(perms.map(p => p.role))].sort();
+  const modules = [...new Set(perms.map(p => p.module))].sort();
+  const permKeys = ['read', 'create', 'edit', 'delete', 'approve', 'close', 'export'];
+
+  return (
+    <div>
+      <p className="text-sm text-zinc-400 mb-4">Click cells to toggle permissions. Admins can modify all role permissions.</p>
+      {roles.map((role) => (
+        <div key={role} className="mb-6">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-yellow-400 mb-2">{role}</h3>
+          <div className="overflow-x-auto border border-zinc-800">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-zinc-900">
+                  <th className="text-left py-2 px-3 font-semibold uppercase tracking-wider">{`Module`}</th>
+                  {permKeys.map(p => <th key={p} className="text-center py-2 px-3 font-semibold uppercase tracking-wider">{p}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {modules.map((mod) => {
+                  const entry = perms.find(p => p.role === role && p.module === mod);
+                  if (!entry) return null;
+                  return (
+                    <tr key={mod} className="border-t border-zinc-800 hover:bg-zinc-900">
+                      <td className="py-2 px-3 font-mono">{mod}</td>
+                      {permKeys.map(p => (
+                        <td key={p} className="text-center py-2 px-3">
+                          <button onClick={() => toggle(role, mod, p)} className={`w-6 h-6 inline-flex items-center justify-center ${entry.permissions[p] ? 'bg-green-500/20 text-green-400' : 'bg-zinc-800 text-zinc-600'}`}>
+                            {entry.permissions[p] ? <Check size={14} weight="bold" /> : <X size={14} />}
+                          </button>
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ListsTab() {
+  const { api } = useAuth();
+  const { refresh } = useLists();
+  const [lists, setLists] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [newValue, setNewValue] = useState('');
+  const [newListId, setNewListId] = useState('');
+
+  useEffect(() => { load(); }, []);
+  const load = async () => {
+    try { const { data } = await api.get('/api/lists'); setLists(data); }
+    catch (e) { console.error(e); }
+  };
+
+  const addValue = async () => {
+    if (!newValue.trim() || !selected) return;
+    try { await api.post(`/api/lists/${selected}/add`, { value: newValue.trim() }); setNewValue(''); load(); refresh(); }
+    catch (err) { alert('Failed'); }
+  };
+
+  const removeValue = async (val) => {
+    if (!window.confirm(`Remove "${val}"?`)) return;
+    try { await api.delete(`/api/lists/${selected}/value?value=${encodeURIComponent(val)}`); load(); refresh(); }
+    catch (err) { alert('Failed'); }
+  };
+
+  const createList = async () => {
+    if (!newListId.trim()) return;
+    try { await api.post('/api/lists', { list_id: newListId.trim(), values: [] }); setNewListId(''); load(); refresh(); }
+    catch (err) { alert(err.response?.data?.detail || 'Failed'); }
+  };
+
+  const currentList = lists.find(l => l.list_id === selected);
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-4">
+        <input type="text" value={newListId} onChange={(e) => setNewListId(e.target.value)} placeholder="new_list_id" className="input-field" data-testid="new-list-input" />
+        <button onClick={createList} className="btn-secondary" data-testid="create-list-btn">Create List</button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="card p-4">
+          <h3 className="text-xs uppercase tracking-wider text-zinc-400 mb-3">Lists ({lists.length})</h3>
+          <div className="space-y-1 max-h-96 overflow-y-auto">
+            {lists.map((l) => (
+              <button key={l.list_id} onClick={() => setSelected(l.list_id)} className={`w-full text-left px-3 py-2 text-sm transition-colors ${selected === l.list_id ? 'bg-yellow-400 text-black font-semibold' : 'hover:bg-zinc-800'}`} data-testid={`select-list-${l.list_id}`}>
+                <span className="font-mono text-xs">{l.list_id}</span>
+                <span className="ml-2 text-xs opacity-60">({l.values?.length || 0})</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="card p-4 md:col-span-2">
+          {selected ? (
+            <>
+              <h3 className="text-xs uppercase tracking-wider text-zinc-400 mb-3">Values: <span className="font-mono text-yellow-400">{selected}</span></h3>
+              <div className="flex items-center gap-2 mb-4">
+                <input type="text" value={newValue} onChange={(e) => setNewValue(e.target.value)} placeholder="Add new value..." className="input-field flex-1" onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addValue())} data-testid="list-value-input" />
+                <button onClick={addValue} className="btn-primary" data-testid="add-list-value-btn">Add</button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(currentList?.values || []).map((v) => (
+                  <span key={v} className="flex items-center gap-2 px-3 py-1.5 bg-zinc-800 text-sm">
+                    {v}
+                    <button onClick={() => removeValue(v)} className="text-zinc-500 hover:text-red-400">
+                      <X size={14} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="text-zinc-500 text-sm">Select a list to edit values</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AuditTab() {
+  const { api } = useAuth();
+  const [logs, setLogs] = useState([]);
+  const [filter, setFilter] = useState('');
+
+  useEffect(() => { load(); }, [filter]);
+  const load = async () => {
+    try {
+      const url = filter ? `/api/audit-log?resource_type=${filter}&limit=200` : '/api/audit-log?limit=200';
+      const { data } = await api.get(url);
+      setLogs(data);
+    } catch (e) { console.error(e); }
+  };
+
+  const resourceTypes = ['', 'user', 'asset', 'work_order', 'part', 'employee', 'project', 'order', 'pat_test', 'list', 'role_permission'];
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-4 flex-wrap">
+        {resourceTypes.map((rt) => (
+          <button key={rt || 'all'} onClick={() => setFilter(rt)} className={`px-3 py-1.5 text-xs uppercase tracking-wider transition-colors ${filter === rt ? 'bg-yellow-400 text-black font-semibold' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'}`}>
+            {rt || 'All'}
+          </button>
+        ))}
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-zinc-800 text-zinc-400">
+              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">Timestamp</th>
+              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">User</th>
+              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">Action</th>
+              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">Resource Type</th>
+              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">Resource ID</th>
+            </tr>
+          </thead>
+          <tbody>
+            {logs.length === 0 ? (
+              <tr><td colSpan="5" className="py-6 text-center text-zinc-500">No audit entries</td></tr>
+            ) : logs.map((l, i) => (
+              <tr key={i} className="table-row">
+                <td className="py-2 px-3 font-mono text-xs text-zinc-400">{l.timestamp?.slice(0, 19)}</td>
+                <td className="py-2 px-3 font-mono text-xs">{l.user_email}</td>
+                <td className="py-2 px-3">
+                  <span className={`text-xs px-2 py-1 ${
+                    l.action === 'CREATE' ? 'bg-green-500/20 text-green-400' :
+                    l.action === 'UPDATE' ? 'bg-blue-500/20 text-blue-400' :
+                    l.action === 'DELETE' ? 'bg-red-500/20 text-red-400' :
+                    'bg-zinc-800 text-zinc-300'
+                  }`}>{l.action}</span>
+                </td>
+                <td className="py-2 px-3 text-zinc-400">{l.resource_type}</td>
+                <td className="py-2 px-3 font-mono text-xs">{l.resource_id}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 function Settings() {
   const { t } = useTranslation();
-  
+  const [activeTab, setActiveTab] = useState('users');
+
   return (
     <div className="space-y-6" data-testid="settings-page">
-      <h1 className="text-2xl font-bold tracking-tight">{t('settings')}</h1>
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">{t('settings')}</h1>
+        <p className="text-sm text-zinc-400 mt-1">System configuration and administration</p>
+      </div>
+
+      <div className="border-b border-zinc-800 flex flex-wrap">
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold uppercase tracking-wider border-b-2 transition-colors ${
+                activeTab === tab.id ? 'border-yellow-400 text-yellow-400' : 'border-transparent text-zinc-400 hover:text-zinc-100'
+              }`}
+              data-testid={`settings-tab-${tab.id}`}
+            >
+              <Icon size={16} />
+              {t(tab.label)}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="card p-6">
-        <p className="text-zinc-400">Settings module coming soon...</p>
+        {activeTab === 'users' && <UsersTab />}
+        {activeTab === 'roles' && <PermissionsTab />}
+        {activeTab === 'lists' && <ListsTab />}
+        {activeTab === 'audit' && <AuditTab />}
       </div>
     </div>
   );

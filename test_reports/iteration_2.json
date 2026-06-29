@@ -1,0 +1,53 @@
+{
+  "summary": "Iteration 2 e2e testing of CMMS app. Backend: 71/72 pytest pass (auth, dashboard stats+4 charts, CRUD for assets/WO/parts/employees/projects/users/permissions, audit log, reliability, notifications, lists, reports CSV/XLSX/PDF across 11 resources). One real bug discovered: GET /api/reports/work-orders/csv returns 500 (ValueError: dict contains fields not in fieldnames: 'start_date') because make_csv derives fieldnames from only the first document. Frontend: login works, Dashboard renders 8 KPI cards + 4 Recharts (Trend line, Status bar, Maintenance Type pie, Assets Criticality bar), Work Orders Kanban view (4 columns with WO cards) and List view toggle work, WO Create modal opens, Settings page has 4 tabs (Users/Permissions/Lists/Audit Log) all clickable, Users tab shows admin row with Add User button, Language switcher works (AZ default, switched to EN dropdown). All 10 module pages (/employees, /projects, /pat-tests, /reliability, /order-tracking, /parts, /assets, /tools, /calibration, /training) load without crashes. Sample data now present (3 WOs PRD/PRM/CRM-000001, 2 critical assets, 2 low-stock parts) - fixing the empty-DB observation from iteration_1.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "GET /api/reports/work-orders/csv",
+        "issue": "Returns 500 ValueError: 'dict contains fields not in fieldnames: start_date'. Root cause in routers/reports.py make_csv(): fieldnames = list(data[0].keys()) - only inspects first row. When subsequent work orders have additional fields (start_date appears after status moves to In Progress), DictWriter raises ValueError. Affects any resource with heterogeneous documents.",
+        "priority": "HIGH"
+      }
+    ],
+    "minor": [
+      {
+        "endpoint": "Console",
+        "issue": "Two 401 errors on initial dashboard load (likely notifications/me fetched before auth cookie). Benign but noisy."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Dashboard - By Maintenance Type pie chart", "issues": ["Pie chart renders wedges but no legend/labels visible next to it - hard to tell which slice = Preventive/Predictive/Corrective without hovering."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_cmms_api.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Fix routers/reports.py make_csv(): build the union of all keys across rows, not just the first. e.g. fieldnames = sorted({k for r in data for k in r.keys()}). Same risk exists implicitly for xlsx (currently OK because openpyxl just writes per-row dict via row.get). Add the same fix to make_pdf header selection if you want consistent columns.",
+    "Add a visible legend (Recharts <Legend />) to the Maintenance Type pie chart on Dashboard.",
+    "Investigate the two 401 console errors on initial load - likely a fetch firing before AuthContext resolves; guard the call until /me succeeds."
+  ],
+  "critical_code_review_comments": [
+    "reports.make_csv() / make_pdf() assume homogeneous schemas - brittle, will break for any collection with optional/heterogeneous fields. Union-of-keys is the fix.",
+    "routers/users.py: list_users returns _id as string but include of 'created_at' isoformat is only done on /api/users (good). update_user.update_data dict mutated while iterating - actually fine because update_data is built from model_dump. OK.",
+    "dashboard.charts.work-orders-trend does 31 separate count_documents calls in a loop - O(N) round trips. Replace with a single $group aggregation on created_at substring/$dateToString for performance.",
+    "routers/auth.py login: brute-force lock identifier uses client IP via request.client.host which may be wrong behind ingress (always shows the proxy IP). Use the X-Forwarded-For header.",
+    "reliability.py: hard-coded fallback of 8760h operating hours when installation_date missing - should be at least documented or made configurable.",
+    "Many routers do `await db.X.find({}, {'_id': 0}).to_list(1000)` - magic 1000 limit, no pagination. Fine for MVP but add note.",
+    "server.py: CORS allow_origins fallback to localhost:3000 but allow_credentials=True - if FRONTEND_URL env is unset in prod, browsers will reject. Currently env is set so OK."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_cmms_api.py"
+  ],
+  "success_rate": {"backend": "98.6% (71/72)", "frontend": "100% on tested flows"},
+  "test_credentials": "admin@glensol.com / Admin@123 (Admin role) - verified working",
+  "seed_data_creation": "No new seed data created. App now has 3 work orders (PRD-000001, PRM-000001, CRM-000001), 4 assets, 4 parts visible in UI. Iteration_1's empty-DB issue has been resolved by the agent.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend pytest suite at /app/backend/tests/test_cmms_api.py (run: cd /app && python -m pytest backend/tests/test_cmms_api.py -v -o addopts=''). Only known backend failure is CSV export for work-orders 500 due to heterogeneous schema in make_csv(). Frontend: all critical UI flows verified visually (WO list+Kanban toggle, Settings 4 tabs, Dashboard 8 KPIs + 4 charts, language switch, multi-page navigation). Notifications bell test did not find by data-testid (none defined); icon is visible top-right but selector data-testid='notifications-bell' returned nothing - main agent should add data-testid='notifications-bell' / 'notifications-dropdown' for future testability.",
+  "rca_of_issue": "make_csv(data) in /app/backend/routers/reports.py line ~20 derives `fieldnames = list(data[0].keys())` from only the first row. Work orders that have been status-updated have an extra 'start_date' field while open ones don't. csv.DictWriter then raises ValueError when later rows contain keys not in fieldnames. Reproduction: create a WO, PUT wo_status='In Progress' to set start_date, then GET /api/reports/work-orders/csv -> 500. Mitigation: fieldnames = sorted({k for r in data for k in r.keys()}) and writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction='ignore')."
+}

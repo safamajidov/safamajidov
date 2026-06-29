@@ -1,27 +1,38 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from 'react-i18next';
 import { 
-  House, 
-  Package, 
-  ClipboardText, 
-  Wrench, 
-  Toolbox, 
-  GraduationCap, 
-  ChartLine, 
-  FileText, 
-  Gear,
-  SignOut,
-  Bell,
-  Globe
+  House, Package, ClipboardText, Wrench, Toolbox, GraduationCap, 
+  ChartLine, FileText, Gear, SignOut, Bell, Globe, Users, 
+  Briefcase, ShoppingCart, Lightning, ChartBar
 } from '@phosphor-icons/react';
 
 function Layout({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, logout } = useAuth();
+  const { user, logout, api } = useAuth();
   const { t, i18n } = useTranslation();
+  const [notifications, setNotifications] = useState([]);
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  useEffect(() => {
+    if (user) loadNotifications();
+    const interval = setInterval(() => user && loadNotifications(), 30000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line
+  }, [user]);
+
+  const loadNotifications = async () => {
+    try {
+      const { data } = await api.get('/api/notifications');
+      setNotifications(data);
+    } catch (e) {
+      // ignore
+    }
+  };
+
+  const unreadCount = notifications.filter(n => !n.read).length;
 
   const menuItems = [
     { path: '/', icon: House, label: t('dashboard') },
@@ -29,43 +40,44 @@ function Layout({ children }) {
     { path: '/work-orders', icon: ClipboardText, label: t('workOrders') },
     { path: '/parts', icon: Wrench, label: t('parts') },
     { path: '/tools', icon: Toolbox, label: t('tools') },
+    { path: '/employees', icon: Users, label: t('employees') },
+    { path: '/projects', icon: Briefcase, label: t('projects') },
+    { path: '/order-tracking', icon: ShoppingCart, label: t('orderTracking') },
+    { path: '/pat-tests', icon: Lightning, label: t('patTests') },
     { path: '/calibration', icon: ChartLine, label: t('calibration') },
     { path: '/training', icon: GraduationCap, label: t('training') },
+    { path: '/reliability', icon: ChartBar, label: t('reliability') },
     { path: '/reports', icon: FileText, label: t('reports') },
     { path: '/settings', icon: Gear, label: t('settings') },
   ];
 
-  const changeLanguage = (lng) => {
-    i18n.changeLanguage(lng);
-  };
+  const currentTitle = menuItems.find(item => location.pathname.startsWith(item.path) && (item.path !== '/' || location.pathname === '/'))?.label || 'CMMS';
 
   return (
     <div className="App">
-      {/* Sidebar */}
       <div className="sidebar">
         <div className="p-6 border-b border-zinc-800">
           <h1 className="text-xl font-bold text-yellow-400 tracking-tight">CMMS</h1>
-          <p className="text-xs text-zinc-500 uppercase tracking-wider mt-1">Maintenance System</p>
+          <p className="text-xs text-zinc-500 uppercase tracking-wider mt-1">GLENSOL</p>
         </div>
 
-        <nav className="flex-1 p-4" data-testid="sidebar-nav">
+        <nav className="flex-1 p-3 overflow-y-auto" data-testid="sidebar-nav">
           {menuItems.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path;
-            
+            const isActive = item.path === '/' ? location.pathname === '/' : location.pathname.startsWith(item.path);
             return (
               <button
                 key={item.path}
                 onClick={() => navigate(item.path)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm transition-colors duration-150 ${
+                className={`w-full flex items-center gap-3 px-3 py-2 text-sm transition-colors duration-150 mb-0.5 ${
                   isActive 
                     ? 'bg-yellow-400 text-black font-semibold' 
                     : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800'
                 }`}
                 data-testid={`nav-${item.path.slice(1) || 'dashboard'}`}
               >
-                <Icon size={20} weight="regular" />
-                <span>{item.label}</span>
+                <Icon size={18} weight="regular" />
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
@@ -73,7 +85,7 @@ function Layout({ children }) {
 
         <div className="p-4 border-t border-zinc-800">
           <div className="text-xs text-zinc-500 mb-2">
-            <p className="font-semibold text-zinc-300">{user?.first_name} {user?.last_name}</p>
+            <p className="font-semibold text-zinc-300 truncate">{user?.first_name} {user?.last_name}</p>
             <p className="uppercase tracking-wider mt-0.5">{user?.role}</p>
           </div>
           <button
@@ -87,23 +99,18 @@ function Layout({ children }) {
         </div>
       </div>
 
-      {/* Main Content */}
       <div className="main-content">
-        {/* Header */}
         <div className="header">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight">
-              {menuItems.find(item => item.path === location.pathname)?.label || 'CMMS'}
-            </h2>
+            <h2 className="text-lg font-semibold tracking-tight">{currentTitle}</h2>
           </div>
 
           <div className="flex items-center gap-4">
-            {/* Language Switcher */}
             <div className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 px-3 py-1.5" data-testid="language-switcher">
               <Globe size={16} className="text-zinc-400" />
               <select
                 value={i18n.language}
-                onChange={(e) => changeLanguage(e.target.value)}
+                onChange={(e) => i18n.changeLanguage(e.target.value)}
                 className="bg-transparent text-sm text-zinc-300 focus:outline-none cursor-pointer uppercase"
               >
                 <option value="az">AZ</option>
@@ -112,17 +119,51 @@ function Layout({ children }) {
               </select>
             </div>
 
-            {/* Notifications */}
-            <button className="p-2 text-zinc-400 hover:text-zinc-100 transition-colors" data-testid="notifications-btn">
-              <Bell size={20} />
-            </button>
+            <div className="relative">
+              <button 
+                className="relative p-2 text-zinc-400 hover:text-zinc-100 transition-colors" 
+                onClick={() => setNotifOpen(!notifOpen)}
+                data-testid="notifications-btn"
+              >
+                <Bell size={20} />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs px-1.5 py-0.5 font-mono">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+              {notifOpen && (
+                <div className="absolute right-0 top-full mt-2 w-96 bg-zinc-900 border border-zinc-800 shadow-xl max-h-96 overflow-y-auto z-50" data-testid="notifications-dropdown">
+                  <div className="p-3 border-b border-zinc-800 flex items-center justify-between">
+                    <h3 className="font-semibold text-sm uppercase tracking-wider">{t('notifications')}</h3>
+                    <span className="text-xs text-zinc-500">{notifications.length} total</span>
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="p-6 text-zinc-500 text-sm text-center">{t('noNotifications')}</p>
+                  ) : (
+                    notifications.map((n, idx) => (
+                      <div key={idx} className={`p-3 border-b border-zinc-800 hover:bg-zinc-800 ${!n.read ? 'border-l-2 border-l-yellow-400' : ''}`}>
+                        <div className="flex items-start gap-2">
+                          <div className={`mt-1 w-2 h-2 ${
+                            n.severity === 'danger' ? 'bg-red-500' : 
+                            n.severity === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'
+                          }`}></div>
+                          <div className="flex-1">
+                            <p className="text-sm font-semibold">{n.title}</p>
+                            <p className="text-xs text-zinc-400 mt-1">{n.message}</p>
+                            <p className="text-xs text-zinc-600 mt-1 font-mono">{(n.created_at || '').slice(0, 19)}</p>
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Content */}
-        <div className="content">
-          {children}
-        </div>
+        <div className="content">{children}</div>
       </div>
     </div>
   );
