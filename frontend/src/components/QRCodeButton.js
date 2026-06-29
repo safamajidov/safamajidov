@@ -45,7 +45,7 @@ function QRCodeButton({ resourceType, resourceId, label }) {
         <QrCode size={16} />
       </button>
       
-      <Modal isOpen={open} onClose={() => { setOpen(false); setImgUrl(null); }} title={`QR Code: ${resourceId}`} size="sm">
+      <Modal isOpen={open} onClose={() => { if (imgUrl) window.URL.revokeObjectURL(imgUrl); setOpen(false); setImgUrl(null); }} title={`QR Code: ${resourceId}`} size="sm">
         <div className="flex flex-col items-center gap-4">
           {imgUrl ? (
             <>

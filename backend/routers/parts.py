@@ -121,6 +121,10 @@ async def update_part(request: Request, part_number: str, data: PartUpdate):
                          f"Part {part_number}: {updated_part['stock_status']}",
                          n_type="low_stock", severity="warning",
                          reference_id=part_number, link="/parts")
+        await notify_role(db, "Admin", "Low Stock Alert",
+                         f"Part {part_number}: {updated_part['stock_status']}",
+                         n_type="low_stock", severity="warning",
+                         reference_id=part_number, link="/parts")
 
         # Auto-create MSR (Material Service Request) if not already open for this part
         existing_msr = await db.order_tracking.find_one({
