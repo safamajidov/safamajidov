@@ -1,34 +1,85 @@
-.App-logo {
-    height: 40vmin;
-    pointer-events: none;
+.App {
+  min-height: 100vh;
+  display: flex;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-    .App-logo {
-        animation: App-logo-spin infinite 20s linear;
-    }
+.sidebar {
+  width: 240px;
+  background: #18181b;
+  border-right: 1px solid #27272a;
+  display: flex;
+  flex-direction: column;
 }
 
-.App-header {
-    background-color: #0f0f10;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(10px + 2vmin);
-    color: white;
+.main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
-.App-link {
-    color: #61dafb;
+.header {
+  height: 64px;
+  background: #18181b;
+  border-bottom: 1px solid #27272a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.5rem;
 }
 
-@keyframes App-logo-spin {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
+.content {
+  flex: 1;
+  padding: 1.5rem;
+  overflow-y: auto;
+}
+
+.stat-card {
+  background: #18181b;
+  border: 1px solid #27272a;
+  padding: 1.5rem;
+  transition: background-color 150ms ease-in-out;
+}
+
+.stat-card:hover {
+  background: #09090b;
+}
+
+.stat-card.warning {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.05);
+}
+
+.stat-card.danger {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.05);
+}
+
+.table-row {
+  border-bottom: 1px solid #27272a;
+  transition: background-color 150ms ease-in-out;
+}
+
+.table-row:hover {
+  background: #18181b;
+}
+
+.kanban-column {
+  background: #18181b;
+  border: 1px solid #27272a;
+  min-height: 400px;
+  padding: 1rem;
+}
+
+.kanban-card {
+  background: #09090b;
+  border: 1px solid #27272a;
+  padding: 1rem;
+  margin-bottom: 0.75rem;
+  cursor: pointer;
+  transition: all 150ms ease-in-out;
+}
+
+.kanban-card:hover {
+  background: #18181b;
+  border-color: #facc15;
 }

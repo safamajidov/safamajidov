@@ -1,55 +1,131 @@
-import { useEffect } from "react";
-import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
-import { HOME } from "@/constants/testIds";
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { useAuth } from './contexts/AuthContext';
+import { useTranslation } from 'react-i18next';
+import './App.css';
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+// Pages
+import Login from './pages/Login';
+import Dashboard from './pages/Dashboard';
+import Assets from './pages/Assets';
+import WorkOrders from './pages/WorkOrders';
+import Parts from './pages/Parts';
+import Tools from './pages/Tools';
+import Calibration from './pages/Calibration';
+import Training from './pages/Training';
+import Reports from './pages/Reports';
+import Settings from './pages/Settings';
 
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
+// Components
+import Layout from './components/Layout';
 
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
+function ProtectedRoute({ children }) {
+  const { user, loading } = useAuth();
 
-  return (
-    <div>
-      <header className="App-header">
-        <a
-          data-testid={HOME.emergentLink}
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
-};
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-zinc-400">Loading...</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return children;
+}
 
 function App() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-zinc-950">
+        <div className="text-zinc-400">Loading...</div>
+      </div>
+    );
+  }
+
   return (
-    <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </div>
+    <Router>
+      <Routes>
+        <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+        
+        <Route path="/" element={
+          <ProtectedRoute>
+            <Layout>
+              <Dashboard />
+            </Layout>
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/assets" element={
+          <ProtectedRoute>
+            <Layout>
+              <Assets />
+            </Layout>
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/work-orders" element={
+          <ProtectedRoute>
+            <Layout>
+              <WorkOrders />
+            </Layout>
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/parts" element={
+          <ProtectedRoute>
+            <Layout>
+              <Parts />
+            </Layout>
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/tools" element={
+          <ProtectedRoute>
+            <Layout>
+              <Tools />
+            </Layout>
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/calibration" element={
+          <ProtectedRoute>
+            <Layout>
+              <Calibration />
+            </Layout>
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/training" element={
+          <ProtectedRoute>
+            <Layout>
+              <Training />
+            </Layout>
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/reports" element={
+          <ProtectedRoute>
+            <Layout>
+              <Reports />
+            </Layout>
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/settings" element={
+          <ProtectedRoute>
+            <Layout>
+              <Settings />
+            </Layout>
+          </ProtectedRoute>
+        } />
+      </Routes>
+    </Router>
   );
 }
 

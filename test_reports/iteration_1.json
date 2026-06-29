@@ -1,0 +1,39 @@
+{
+  "summary": "First-finish smoke test of CMMS app. Auth (login/me/logout), dashboard, work orders, assets, parts endpoints all return 200. Frontend loads, login with admin@glensol.com works, dashboard renders 4 KPI cards (Open WOs, In Progress, Low Stock Parts, Critical Assets), sidebar navigation works, language switcher present (default AZ), logout redirects to /login. Main issue: database appears empty - all KPIs show 0 and list pages display 'no data', contradicting problem statement that sample data was seeded.",
+  "tested_scope": ["frontend", "backend", "auth", "integration"],
+  "passed": [
+    "POST /api/auth/login returns 200 with admin user",
+    "GET /api/auth/me returns 200 with cookie",
+    "GET /api/dashboard/stats returns 200 (note: not /kpis as in review file ref)",
+    "GET /api/assets, /api/work-orders, /api/parts return 200 with []",
+    "Login UI: admin@glensol.com / Admin@123 successfully authenticates and redirects to /",
+    "Dashboard KPI cards render (Açıq İş Sifarişləri, Davam Edən İşlər, Az Stoklu Hissələr, Kritik Avadanlıqlar)",
+    "Work Orders page loads with status filter tabs (All/Open/In Progress/Completed/Closed)",
+    "Assets page navigation works (/assets)",
+    "Sidebar contains all expected modules: Dashboard, Avadanlıqlar, İş Sifarişləri, Ehtiyat Hissələri, Alətlər, Kalibrasiya, Təlimlər, Hesabatlar, Tənzimləmələr",
+    "Language switcher (AZ dropdown) present in header",
+    "Logout button (Çıxış) successfully redirects to /login"
+  ],
+  "failed": [
+    {
+      "area": "Sample data / DB seed",
+      "issue": "Database is empty - all collections (assets, work_orders, parts) return [] and KPI counters show 0. Problem statement claimed sample data was seeded.",
+      "evidence": "GET /api/assets => [], /api/work-orders => [], /api/parts => [], /api/dashboard/stats shows all zeros. UI shows 'Məlumat yoxdur' (no data) on Work Orders page.",
+      "priority": "MEDIUM"
+    },
+    {
+      "area": "API path mismatch in review reference",
+      "issue": "Review references /api/dashboard/kpis but actual endpoint is /api/dashboard/stats. Frontend uses /stats so works, but inconsistency with stated docs.",
+      "evidence": "GET /api/dashboard/kpis => 404; GET /api/dashboard/stats => 200",
+      "priority": "LOW"
+    }
+  ],
+  "action_items": [
+    "Run the data seed script (or seed via API) so dashboard KPIs and list pages have meaningful data to display",
+    "Verify multi-language switching (AZ/EN/RU) updates strings on Dashboard - not deeply tested here, only presence of switcher confirmed",
+    "Verify CSV export endpoints on Reports module - not tested in this iteration"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "95%"},
+  "retest_needed": false,
+  "full_testing_deferred": true
+}

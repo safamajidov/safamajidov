@@ -1,89 +1,62 @@
-from fastapi import FastAPI, APIRouter
 from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
+load_dotenv()
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
-import logging
-from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
-import uuid
-from datetime import datetime, timezone
+from contextlib import asynccontextmanager
 
+from routers import auth, assets, work_orders, parts, tools, calibration, training, reliability, dashboard, notifications, reports, lists_router, settings
+from utils.seed import seed_admin, seed_lists
 
-ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
-
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
-
-# Create the main app without a prefix
-app = FastAPI()
-
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
-
-
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    app.mongodb_client = AsyncIOMotorClient(os.environ.get("MONGO_URL"))
+    app.mongodb = app.mongodb_client[os.environ.get("DB_NAME")]
     
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
-class StatusCheckCreate(BaseModel):
-    client_name: str
-
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
-
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
+    # Create indexes
+    await app.mongodb.users.create_index("email", unique=True)
+    await app.mongodb.password_reset_tokens.create_index("expires_at", expireAfterSeconds=0)
+    await app.mongodb.login_attempts.create_index("identifier")
+    await app.mongodb.assets.create_index("asset_id", unique=True)
+    await app.mongodb.work_orders.create_index("work_order_no", unique=True)
+    await app.mongodb.parts.create_index("part_number", unique=True)
     
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
+    # Seed admin and lists
+    await seed_admin(app.mongodb)
+    await seed_lists(app.mongodb)
     
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+    yield
+    
+    # Shutdown
+    app.mongodb_client.close()
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
-
-# Include the router in the main app
-app.include_router(api_router)
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
+    allow_origins=[os.environ.get("FRONTEND_URL", "http://localhost:3000")],
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+@app.get("/api/health")
+async def health_check():
+    return {"status": "ok"}
 
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
+app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(assets.router, prefix="/api/assets", tags=["assets"])
+app.include_router(work_orders.router, prefix="/api/work-orders", tags=["work-orders"])
+app.include_router(parts.router, prefix="/api/parts", tags=["parts"])
+app.include_router(tools.router, prefix="/api/tools", tags=["tools"])
+app.include_router(calibration.router, prefix="/api/calibration", tags=["calibration"])
+app.include_router(training.router, prefix="/api/training", tags=["training"])
+app.include_router(reliability.router, prefix="/api/reliability", tags=["reliability"])
+app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"])
+app.include_router(notifications.router, prefix="/api/notifications", tags=["notifications"])
+app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
+app.include_router(lists_router.router, prefix="/api/lists", tags=["lists"])
+app.include_router(settings.router, prefix="/api/settings", tags=["settings"])
