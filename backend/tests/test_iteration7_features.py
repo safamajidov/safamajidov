@@ -73,7 +73,6 @@ class TestChatDirectMessage:
 
     def test_zz_cleanup(self, admin_session):
         # cleanup via direct DB
-        import asyncio
         from motor.motor_asyncio import AsyncIOMotorClient
         async def _del():
             c = AsyncIOMotorClient(os.environ.get("MONGO_URL"))
@@ -103,7 +102,6 @@ class TestChatRoleBroadcast:
         assert TECH_EMAIL.lower() in recips
 
     def test_zz_cleanup(self, admin_session):
-        import asyncio
         from motor.motor_asyncio import AsyncIOMotorClient
         async def _del():
             c = AsyncIOMotorClient(os.environ.get("MONGO_URL"))
@@ -157,7 +155,6 @@ class TestChatReadTracking:
         thread_id = r.json()["thread_id"]
 
         # Set a temp password for tech via DB (no admin reset endpoint)
-        import asyncio
         from motor.motor_asyncio import AsyncIOMotorClient
         try:
             import bcrypt
@@ -187,16 +184,13 @@ class TestChatReadTracking:
         rm = tech_session.get(f"{BASE_URL}/api/chat/thread/{thread_id}/messages")
         assert rm.status_code == 200
 
-        u2 = tech_session.get(f"{BASE_URL}/api/chat/unread-count").json()
         # All messages in this thread should now be read
-        # (other unread from other threads could exist but only TEST_ msg is in this fresh thread)
         # Check thread-level unread instead
         threads = tech_session.get(f"{BASE_URL}/api/chat/threads").json()
         match = [t for t in threads if t["thread_id"] == thread_id]
         assert match and match[0]["unread_count"] == 0
 
     def test_zz_cleanup(self, admin_session):
-        import asyncio
         from motor.motor_asyncio import AsyncIOMotorClient
         async def _del():
             c = AsyncIOMotorClient(os.environ.get("MONGO_URL"))
@@ -288,7 +282,7 @@ class TestExpirySystemMessage:
     pat_id = "TEST_PAT_I7"
 
     def test_insert_overdue_pat_and_run_scheduler(self, admin_session):
-        import asyncio, sys
+        import sys
         sys.path.insert(0, "/app/backend")
         from motor.motor_asyncio import AsyncIOMotorClient
         from utils.scheduler import run_daily_alerts

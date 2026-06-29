@@ -105,6 +105,8 @@ async def send_message(request: Request, data: MessageCreate):
         raise HTTPException(status_code=400, detail="Either to_user or to_role required")
     if not data.body or not data.body.strip():
         raise HTTPException(status_code=400, detail="Empty message")
+    if len(data.body) > 4000:
+        raise HTTPException(status_code=400, detail="Message too long (max 4000 chars)")
 
     message_id = str(uuid.uuid4())
     now = datetime.now(timezone.utc).isoformat()

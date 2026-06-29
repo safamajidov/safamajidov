@@ -13,7 +13,34 @@ CMMS sistemini yarat, prosedurları oxu. real sistem hazırla yalnız HTML üzə
 Admin, Manager, Supervisor, Planner, Engineer, Technician, HR, Viewer
 - Full role × module × permission matrix (16 modules × 7 permissions)
 
-## Iteration 6 Status (29 June 2026) — Phase 1 Complete (122/122 backend tests)
+## Iteration 7 Status (29 June 2026) — Phase 2 Complete (141/141 backend)
+
+### What's New
+- **Internal Chat (replaced email integration per user request)**:
+  - 1-on-1 direct messages between users; broadcast to a Role (#Admin, #Manager, ...)
+  - Real-time delivery via existing WebSocket (`event: chat_message`) + 15s polling fallback
+  - Read tracking (auto-marked when thread opened)
+  - System messages: SYSTEM avatar, yellow-bordered bubbles, special `is_system` flag
+  - Floating widget in `Layout.js` mounted globally (unread badge, contacts panel with role chips + DM list, threads list, conversation view, composer)
+  - Body length limit 4000 chars; validation for empty body / missing recipient
+- **Cross-linking UI**:
+  - `RelatedItems` component renders per-entity related lists: Asset → (Work Orders, Parts, Child Assets, PAT Tests, Calibration); Part → (Parent Asset, Order History); Employee → (Project, Assigned WOs, Trainings); Project → (Employees, Assets, Work Orders)
+  - Backend `cross_links.py` returns aggregated related data: `/api/links/asset/{id}`, `/api/links/part/{pn}`, `/api/links/employee/{id}`, `/api/links/project/{wbs}`
+  - **Form dropdowns** with existing entity lookup: Parts.parent_asset_id ← assets, Employees.project_wbs ← projects (Asset.parent_asset_id was already dropdown)
+- **Expiry alerts as internal chat**: scheduler's daily run now sends a system chat message to the assigned owner email (PAT.owner/test_engineer, Training.employee_email, Tool.responsible_person) when status transitions to OVERDUE/DUE SOON/Expired
+
+### Endpoints Added
+- `GET /api/chat/threads` — list user's threads with last message + unread count
+- `GET /api/chat/thread/{thread_id}/messages` — fetch + auto mark read
+- `POST /api/chat/send` — send DM or role broadcast
+- `POST /api/chat/mark-read` — mark thread read
+- `GET /api/chat/contacts` — users available for chat
+- `GET /api/chat/unread-count` — total unread across all threads
+- `GET /api/links/{asset|part|employee|project}/{id}` — related items
+
+### Test Coverage
+- 141/141 backend (122 regression preserved + 19 new iter7 tests in `test_iteration7_features.py`)
+- Frontend: 100% — chat widget, DM + role broadcast, scrolling messages, RelatedItems on all 4 entity types, dropdowns populated, scheduler PAT-OVERDUE auto chat verified
 
 ### What's New
 - **Branding & Login customization** (Admin only): site_name, company_name, logo, tagline, primary_color, login title/subtitle, login background, default-credentials toggle. Live preview in sidebar and login page.

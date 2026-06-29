@@ -84,8 +84,8 @@ function Projects() {
                     <td className="py-2 px-3"><span className="text-xs px-2 py-1 bg-zinc-800 text-zinc-300">{p.project_status}</span></td>
                     <td className="py-2 px-3 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <button onClick={() => openEdit(p)} className="p-1.5 text-zinc-400 hover:text-yellow-400"><Pencil size={16} /></button>
-                        <button onClick={() => handleDelete(p.project_wbs)} className="p-1.5 text-zinc-400 hover:text-red-400"><Trash size={16} /></button>
+                        <button onClick={() => openEdit(p)} className="p-1.5 text-zinc-400 hover:text-yellow-400" data-testid={`edit-project-${p.project_wbs}`}><Pencil size={16} /></button>
+                        <button onClick={() => handleDelete(p.project_wbs)} className="p-1.5 text-zinc-400 hover:text-red-400" data-testid={`delete-project-${p.project_wbs}`}><Trash size={16} /></button>
                       </div>
                     </td>
                   </tr>
