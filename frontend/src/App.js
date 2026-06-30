@@ -9,6 +9,7 @@ import Login from './pages/Login';
 import EmptyPage from './pages/EmptyPage';
 
 const Settings = lazy(() => import('./pages/Settings'));
+const ProjectInfo = lazy(() => import('./pages/ProjectInfo'));
 
 const LazyFallback = () => (
   <div className="flex items-center justify-center min-h-[60vh] text-zinc-500 text-sm uppercase tracking-wider">Loading…</div>
