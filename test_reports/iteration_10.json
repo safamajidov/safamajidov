@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 10 (post HARD-RESET) end-to-end testing of all 10 CMMS modules built on the new reusable DataModule.jsx pattern. Backend: 49/49 tests PASS (test_iteration10_all_modules.py) covering xlsx template downloads (9 resources), xlsx exports (10 resources), paginated list endpoints (10 resources), and CRUD (create + update + delete) for projects, employees, assets, work-orders, parts, order-tracking, pat-tests, tools, training, plus read-only verification for reliability (POST → 405/404). Frontend (REACT_APP_BACKEND_URL): Admin login OK, 12-item sidebar (Dashboard, Project Info, Employees, Assets, Work Orders, Parts, Order Tracking, PAT Test, Tools, Training Plan, Reliability, Settings) verified via screenshot. Verified end-to-end: (a) Projects /projects page loads, Filters toggle shows 10 per-column filter inputs, full CRUD (create WBS-UI-001 → edit → delete) works, status badge renders Active=green/On Hold=yellow, (b) Reliability is read-only — has only Export (no New/Template/Import buttons), (c) PAT Test computed re_test_due_date auto-populates to '2026-07-15' when test_date=2026-01-15 + 6 months entered, (d) Tools computed next_calibration_date auto-populates to '2027-01-01' when last_calibration_date=2026-01-01 + 12 months, (e) Employees Full Name auto-computes to 'John Doe' from first_name+last_name, (f) Work Orders existing 31 records visible with priority badges (CRITICAL=red, MEDIUM=blue) and WO STATUS badges (OPEN=red, CLOSED=green) rendering correctly with pagination.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/reports/reliability/template.xlsx & /xlsx", "issue": "Return 404 (no template registered). Functionally OK since Reliability UI has its own client-side CSV export and is read-only (no Import), but the generic DataModule code path would 404 if it ever tries to call them. Document/expected."},
+      {"endpoint": "/api/work-orders POST", "issue": "Backend Pydantic model requires non-empty asset_ids. UI's beforeSave wraps parent_asset_id into asset_ids[], BUT parent_asset_id has no required=true flag in WorkOrders.js — if a user submits a WO without selecting a parent asset they will get a 422. Either mark parent_asset_id required in WorkOrders.js or relax asset_ids on the backend."},
+      {"endpoint": "/api/order-tracking POST", "issue": "Backend requires `quantity` field. UI populates it with default=1 via formHidden column — works, but quantity is hidden from the form so users can't edit. Confirm this is desired."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration10_all_modules.py",
+    "/app/test_reports/pytest/iter10_all_modules.xml"
+  ],
+  "action_items": [
+    "(Optional) Consider marking parent_asset_id required in /app/frontend/src/pages/WorkOrders.js to surface the asset_ids dependency in UI rather than as a 422 toast.",
+    "(Optional) Make backend asset_ids optional or auto-fill from parent_asset_id server-side for consistency.",
+    "(Optional) Add /api/reports/reliability/template.xlsx & /xlsx endpoints (or document that Reliability has no template by design)."
+  ],
+  "critical_code_review_comments": [
+    "WorkOrders backend Pydantic requires `asset_ids` (non-empty); the UI compensates via beforeSave but parent_asset_id itself is not required on the form. This is a usability footgun — a user creating a basic WO can hit 422.",
+    "Reliability page bypasses DataModule.exportXlsx and re-implements its own CSV export — fine for now, but inconsistent with the rest of the app. Either standardise on xlsx export across all modules (adding a backend reports endpoint for reliability) or move the CSV fallback into DataModule as an opt-in.",
+    "Training backend (routers/training.py) requires employee_email + training_date as REQUIRED fields, yet the task spec lists only certificate_number + training_name as required. The Training.js page auto-fills employee_email when the linked Employee dropdown is selected, so the path works — but if a user types data manually and skips the dropdown, they may hit a 422. Either add `required: true` on the linked Employee dropdown in Training.js OR relax those fields server-side.",
+    "DataModule.jsx renderCell uses `inline tailwind class lookup` for statusColors — works but a small dict-to-class map at top of file would be cleaner.",
+    "DataModule.jsx has implicit dependency: visibleRows filters in-memory only on current page; server-side per-column filtering is NOT done. Toggling Filters and typing 'critical' on Priority will filter only the 25 rows on the visible page, not all 31. For large datasets this could mislead users. Document or add server-side filter param wiring.",
+    "applyComputed runs on every onChange — efficient because columns are typically <30, but if many compute fns are added it should be memoised.",
+    "Reports.py drift risk persists from iter9 review: TEMPLATE_COLUMNS hand-maintained and not auto-derived from Pydantic models."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration10_all_modules.py (NEW — 49 tests, all PASS)"
+  ],
+  "success_rate": {"backend": "100% (49/49 in iter10 scope)", "frontend": "100% — all spec items verified: 12-item sidebar, Projects CRUD + Filters toggle (10 col filters), Reliability read-only (no New/Template/Import, only Export), PAT computed=2026-07-15, Tools computed=2027-01-01, Employees full_name auto-calc='John Doe', Work Orders 31 rows visible with coloured priority+status badges"},
+  "test_credentials": "admin@glensol.com / Admin@123 (verified)",
+  "seed_data_creation": "All test records created during run were deleted in the same flow (WBS-UI-001 created → deleted; backend test records for WBS-TEST-001/EMP-T-001/AST-T-001/PRT-T-001/EQ-T-001/TL-T-001/CERT-T-001 all deleted at end of each class). Production-like 31 Work Orders left intact as instructed.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Run regression: cd /app && python -m pytest backend/tests/ -o addopts='' -q (run alongside prior iter*_features files). Iter10 file: backend/tests/test_iteration10_all_modules.py. KEY FACTS for future runs: (1) Reliability has NO /api/reports/reliability/{template,xlsx} backend endpoints — by design; tests skip these. (2) /api/work-orders POST REQUIRES asset_ids (non-empty list); UI's beforeSave wraps parent_asset_id. (3) /api/order-tracking POST REQUIRES quantity; UI defaults to 1 via formHidden column. (4) /api/training POST requires employee_email + training_date (not just certificate_number+training_name). (5) Frontend per-column filtering is CLIENT-SIDE only (filters current visible page). (6) data-testid pattern: '{resource}-page', 'create-btn', 'toggle-filters-btn', 'download-template-btn', 'export-btn', 'import-btn', 'global-search-input', 'col-filter-{key}', 'field-{key}', 'save-btn', 'record-form', 'edit-{id}', 'delete-{id}', 'row-{id}'. (7) Auth: bearer token from POST /api/auth/login → body.access_token; cookie-based auth also accepted by backend.",
+  "rca_of_the_issue": "No blocking bugs. Three minor inconsistencies between backend Pydantic required fields and frontend form schema (work-orders asset_ids, order-tracking quantity, training employee_email/training_date). UI works because each page either supplies sensible defaults (quantity=1) or has beforeSave wrappers (asset_ids), but the gap could surface as 422 toasts in edge-case user flows. Recommend either adding explicit required:true flags on UI side OR relaxing backend models to mirror the new spec."
+}

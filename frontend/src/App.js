@@ -10,6 +10,15 @@ import EmptyPage from './pages/EmptyPage';
 
 const Settings = lazy(() => import('./pages/Settings'));
 const ProjectInfo = lazy(() => import('./pages/ProjectInfo'));
+const Employees = lazy(() => import('./pages/Employees'));
+const Assets = lazy(() => import('./pages/Assets'));
+const WorkOrders = lazy(() => import('./pages/WorkOrders'));
+const Parts = lazy(() => import('./pages/Parts'));
+const OrderTracking = lazy(() => import('./pages/OrderTracking'));
+const PATTests = lazy(() => import('./pages/PATTests'));
+const Tools = lazy(() => import('./pages/Tools'));
+const Training = lazy(() => import('./pages/Training'));
+const Reliability = lazy(() => import('./pages/Reliability'));
 
 const LazyFallback = () => (
   <div className="flex items-center justify-center min-h-[60vh] text-zinc-500 text-sm uppercase tracking-wider">Loading…</div>
@@ -22,20 +31,20 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
-// Exactly the 12 menus specified by the user — DB-backed but no module pages yet.
-const MENUS = [
-  { path: '/', label: 'Dashboard' },
-  { path: '/projects', label: 'Project Info' },
-  { path: '/employees', label: 'Employees' },
-  { path: '/assets', label: 'Assets' },
-  { path: '/work-orders', label: 'Work Orders' },
-  { path: '/parts', label: 'Parts' },
-  { path: '/order-tracking', label: 'Order Tracking' },
-  { path: '/pat-tests', label: 'PAT Test' },
-  { path: '/tools', label: 'Tools' },
-  { path: '/training', label: 'Training Plan' },
-  { path: '/reliability', label: 'Reliability' },
-  { path: '/settings', label: 'Settings' }
+// The 12 menus rendered in the sidebar; each path maps to a real page.
+const ROUTES = [
+  { path: '/', label: 'Dashboard', component: null }, // empty placeholder
+  { path: '/projects', label: 'Project Info', component: ProjectInfo },
+  { path: '/employees', label: 'Employees', component: Employees },
+  { path: '/assets', label: 'Assets', component: Assets },
+  { path: '/work-orders', label: 'Work Orders', component: WorkOrders },
+  { path: '/parts', label: 'Parts', component: Parts },
+  { path: '/order-tracking', label: 'Order Tracking', component: OrderTracking },
+  { path: '/pat-tests', label: 'PAT Test', component: PATTests },
+  { path: '/tools', label: 'Tools', component: Tools },
+  { path: '/training', label: 'Training Plan', component: Training },
+  { path: '/reliability', label: 'Reliability', component: Reliability },
+  { path: '/settings', label: 'Settings', component: Settings },
 ];
 
 function App() {
@@ -47,17 +56,19 @@ function App() {
       <BrandingProvider>
         <Routes>
           <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
-          {MENUS.map((m) => (
-            <Route key={m.path} path={m.path} element={
-              <ProtectedRoute>
-                <Layout>
-                  <Suspense fallback={<LazyFallback />}>
-                    {m.path === '/settings' ? <Settings /> : <EmptyPage title={m.label} />}
-                  </Suspense>
-                </Layout>
-              </ProtectedRoute>
-            } />
-          ))}
+          {ROUTES.map((r) => {
+            const Page = r.component;
+            const element = Page ? <Page /> : <EmptyPage title={r.label} />;
+            return (
+              <Route key={r.path} path={r.path} element={
+                <ProtectedRoute>
+                  <Layout>
+                    <Suspense fallback={<LazyFallback />}>{element}</Suspense>
+                  </Layout>
+                </ProtectedRoute>
+              } />
+            );
+          })}
         </Routes>
       </BrandingProvider>
     </Router>
