@@ -667,6 +667,72 @@ function BrandingTab() {
       <div className="pt-4">
         <button onClick={save} disabled={saving} className="btn-primary" data-testid="branding-save-btn">{saving ? 'Saving…' : 'Save Branding'}</button>
       </div>
+
+      <CalendarAndExpirySection />
+    </div>
+  );
+}
+
+function CalendarAndExpirySection() {
+  const { api } = useAuth();
+  const [icsUrl, setIcsUrl] = useState('');
+  const [leadTime, setLeadTime] = useState({ days_warning: 30, days_critical: 7 });
+  const [savingLT, setSavingLT] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await api.get('/api/expiry/upcoming?days=1');
+        if (data.lead_time) setLeadTime(data.lead_time);
+      } catch (e) { /* ignore */ }
+    })();
+  }, [api]);
+
+  const rotateToken = async () => {
+    try {
+      const { data } = await api.post('/api/expiry/calendar-token', {});
+      setIcsUrl(data.url);
+      toast.success('Calendar token created. Copy the URL to subscribe in Outlook.');
+    } catch (e) { toast.error('Failed to create token'); }
+  };
+
+  const saveLT = async () => {
+    setSavingLT(true);
+    try {
+      await api.put('/api/expiry/lead-time', leadTime);
+      toast.success('Lead time saved');
+    } catch (e) { toast.error('Save failed'); }
+    finally { setSavingLT(false); }
+  };
+
+  return (
+    <div className="pt-6 mt-6 border-t border-zinc-800 space-y-6" data-testid="expiry-config-section">
+      <div>
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-yellow-400 mb-3">Expiry Lead Time</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-md">
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Warning (days)</label>
+            <input type="number" value={leadTime.days_warning} onChange={(e) => setLeadTime({...leadTime, days_warning: parseInt(e.target.value) || 30})} className="input-field w-full" data-testid="lead-warning" />
+          </div>
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-2">Critical (days)</label>
+            <input type="number" value={leadTime.days_critical} onChange={(e) => setLeadTime({...leadTime, days_critical: parseInt(e.target.value) || 7})} className="input-field w-full" data-testid="lead-critical" />
+          </div>
+        </div>
+        <button onClick={saveLT} disabled={savingLT} className="btn-primary mt-3" data-testid="lead-save-btn">{savingLT ? 'Saving…' : 'Save Lead Time'}</button>
+      </div>
+
+      <div>
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-yellow-400 mb-3">Outlook Calendar Subscription</h3>
+        <p className="text-xs text-zinc-400 mb-3">Generate a calendar feed URL. In Outlook: <strong>Add Calendar → From Internet</strong> → paste the URL below. All PAT/Training/Tool calibration due dates appear in your Outlook calendar with 7-day reminders.</p>
+        <button onClick={rotateToken} className="btn-secondary" data-testid="ics-token-btn">Generate Calendar Feed URL</button>
+        {icsUrl && (
+          <div className="mt-3 p-3 bg-zinc-900 border border-zinc-800 break-all" data-testid="ics-url-box">
+            <p className="text-[10px] uppercase tracking-wider text-zinc-500 mb-2">Subscribe URL (paste in Outlook/Google Calendar)</p>
+            <code className="text-xs text-yellow-400 font-mono">{icsUrl}</code>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -97,7 +97,13 @@ class PartUpdate(BaseModel):
 async def get_parts(request: Request):
     db = request.app.mongodb
     await get_current_user(request, db)
-    
+    from utils.paging import parse_paging, build_filter
+    skip, limit, q = parse_paging(request.query_params)
+    flt = build_filter(q, ["part_number", "description", "brief_description", "manufacturer", "model", "category", "mmid", "serial_number", "parent_asset_id"])
+    if request.query_params.get("paged") == "1" or q or request.query_params.get("skip") or request.query_params.get("limit"):
+        total = await db.parts.count_documents(flt)
+        items = await db.parts.find(flt, {"_id": 0}).skip(skip).limit(limit).to_list(limit)
+        return {"items": items, "total": total, "skip": skip, "limit": limit}
     parts = await db.parts.find({}, {"_id": 0}).to_list(1000)
     return parts
 

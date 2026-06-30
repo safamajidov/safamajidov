@@ -13,7 +13,8 @@ from routers import (
     auth, assets, work_orders, parts, tools, calibration, training,
     reliability, dashboard, notifications, reports, lists_router, settings,
     employees, projects, order_tracking, pat_tests, users, audit_log,
-    files, qr_codes, backup, approvals, ws, chat, cross_links, custom_fields
+    files, qr_codes, backup, approvals, ws, chat, cross_links, custom_fields,
+    lookup, expiry
 )
 from utils.seed import seed_admin, seed_lists, seed_role_permissions
 from utils.scheduler import run_pm_auto_generation, run_daily_alerts
@@ -134,3 +135,5 @@ app.include_router(ws.router, prefix="/api/ws", tags=["websocket"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 app.include_router(cross_links.router, prefix="/api/links", tags=["links"])
 app.include_router(custom_fields.router, prefix="/api/custom-fields", tags=["custom-fields"])
+app.include_router(lookup.router, prefix="/api/lookup", tags=["lookup"])
+app.include_router(expiry.router, prefix="/api/expiry", tags=["expiry"])

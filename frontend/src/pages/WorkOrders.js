@@ -136,12 +136,40 @@ function WorkOrders() {
     }
   };
 
-  const toggleAsset = (assetId) => {
+  const toggleAsset = async (assetId) => {
     const ids = form.asset_ids || [];
     if (ids.includes(assetId)) {
-      setForm({ ...form, asset_ids: ids.filter(a => a !== assetId) });
+      const remaining = ids.filter(a => a !== assetId);
+      const next = { ...form, asset_ids: remaining };
+      if (remaining.length === 0) {
+        // Clear auto-filled fields
+        next.asset_description = '';
+        next.manufacturer = '';
+        next.model = '';
+        next.serial_number = '';
+        next.area_location_service = '';
+        next.discipline = next.discipline || '';
+      }
+      setForm(next);
     } else {
-      setForm({ ...form, asset_ids: [...ids, assetId] });
+      const newIds = [...ids, assetId];
+      const next = { ...form, asset_ids: newIds };
+      // Auto-fill from first asset
+      if (newIds.length === 1) {
+        try {
+          const { data } = await api.get(`/api/lookup/asset/${encodeURIComponent(assetId)}`);
+          next.asset_description = data.description || '';
+          next.manufacturer = data.manufacturer || next.manufacturer || '';
+          next.model = data.model || next.model || '';
+          next.serial_number = data.serial_number || next.serial_number || '';
+          next.area_location_service = data.area_location_service || next.area_location_service || '';
+          next.discipline = data.discipline || next.discipline || '';
+          if (!next.parent_asset_id) next.parent_asset_id = data.parent_asset_id || assetId;
+          if (!next.asset_sub_type_id) next.asset_sub_type_id = data.asset_sub_type_id || '';
+          if (!next.project_wbs && data.project_wbs) next.project_wbs = data.project_wbs;
+        } catch (e) { console.warn('asset lookup failed', e); }
+      }
+      setForm(next);
     }
   };
 

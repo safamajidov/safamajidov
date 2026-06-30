@@ -61,8 +61,17 @@ class ToolUpdate(BaseModel):
 async def get_tools(request: Request):
     db = request.app.mongodb
     await get_current_user(request, db)
+    from utils.paging import parse_paging, build_filter
+    skip, limit, q = parse_paging(request.query_params)
+    flt = build_filter(q, ["tool_id", "tool_name", "category", "location", "serial_number", "responsible_person", "department", "project"])
+    if request.query_params.get("paged") == "1" or q or request.query_params.get("skip") or request.query_params.get("limit"):
+        total = await db.tools.count_documents(flt)
+        items = await db.tools.find(flt, {"_id": 0}).skip(skip).limit(limit).to_list(limit)
+        for t in items:
+            if not t.get("next_calibration_date"):
+                t["next_calibration_date"] = _next_cal_date(t.get("last_calibration_date"), t.get("calibration_interval_months"))
+        return {"items": items, "total": total, "skip": skip, "limit": limit}
     tools = await db.tools.find({}, {"_id": 0}).to_list(5000)
-    # Auto-compute next_calibration_date if missing
     for t in tools:
         if not t.get("next_calibration_date"):
             t["next_calibration_date"] = _next_cal_date(t.get("last_calibration_date"), t.get("calibration_interval_months"))

@@ -36,6 +36,13 @@ class ProjectUpdate(BaseModel):
 async def get_projects(request: Request):
     db = request.app.mongodb
     await get_current_user(request, db)
+    from utils.paging import parse_paging, build_filter
+    skip, limit, q = parse_paging(request.query_params)
+    flt = build_filter(q, ["project_wbs", "project_name", "client", "location", "project_manager", "project_status"])
+    if request.query_params.get("paged") == "1" or q or request.query_params.get("skip") or request.query_params.get("limit"):
+        total = await db.projects.count_documents(flt)
+        items = await db.projects.find(flt, {"_id": 0}).skip(skip).limit(limit).to_list(limit)
+        return {"items": items, "total": total, "skip": skip, "limit": limit}
     projects = await db.projects.find({}, {"_id": 0}).to_list(5000)
     return projects
 

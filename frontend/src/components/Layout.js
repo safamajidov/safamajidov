@@ -9,7 +9,7 @@ import ChatWidget from './ChatWidget';
 import { 
   House, Package, ClipboardText, Wrench, Toolbox, GraduationCap, 
   ChartLine, FileText, Gear, SignOut, Bell, Globe, Users, 
-  Briefcase, ShoppingCart, Lightning, ChartBar, CheckSquare, List as ListIcon, X
+  Briefcase, ShoppingCart, Lightning, ChartBar, CheckSquare, List as ListIcon, X, Hourglass
 } from '@phosphor-icons/react';
 
 function Layout({ children }) {
@@ -82,6 +82,7 @@ function Layout({ children }) {
     { path: '/pat-tests', icon: Lightning, label: t('patTests') },
     { path: '/calibration', icon: ChartLine, label: t('calibration') },
     { path: '/training', icon: GraduationCap, label: t('training') },
+    { path: '/expiring', icon: Hourglass, label: t('expiringSoon') || 'Due / Expiring' },
     { path: '/approvals', icon: CheckSquare, label: t('approvals') || 'Approvals' },
     { path: '/reliability', icon: ChartBar, label: t('reliability') },
     { path: '/reports', icon: FileText, label: t('reports') },

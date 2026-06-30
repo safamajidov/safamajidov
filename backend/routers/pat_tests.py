@@ -43,6 +43,16 @@ def calc_status(re_test_due_date: str) -> str:
 async def get_pat_tests(request: Request):
     db = request.app.mongodb
     await get_current_user(request, db)
+    from utils.paging import parse_paging, build_filter
+    skip, limit, q = parse_paging(request.query_params)
+    flt = build_filter(q, ["equipment_id", "equipment_name", "pat_id", "location", "owner", "test_engineer"])
+    if request.query_params.get("paged") == "1" or q or request.query_params.get("skip") or request.query_params.get("limit"):
+        total = await db.pat_tests.count_documents(flt)
+        items = await db.pat_tests.find(flt, {"_id": 0}).skip(skip).limit(limit).to_list(limit)
+        for t in items:
+            if t.get("re_test_due_date"):
+                t["status"] = calc_status(t["re_test_due_date"])
+        return {"items": items, "total": total, "skip": skip, "limit": limit}
     tests = await db.pat_tests.find({}, {"_id": 0}).to_list(1000)
     for test in tests:
         if test.get("re_test_due_date"):

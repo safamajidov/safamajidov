@@ -125,7 +125,16 @@ function Parts() {
             <FormField label={t('reorderPoint')}><NumberInput value={form.reorder_point} onChange={(v) => setForm({...form, reorder_point: v})} /></FormField>
             <FormField label={t('unitCost')}><NumberInput step="0.01" value={form.unit_cost} onChange={(v) => setForm({...form, unit_cost: v})} /></FormField>
             <FormField label="Parent Asset">
-              <Select value={form.parent_asset_id || ''} onChange={(v) => setForm({...form, parent_asset_id: v})} options={assetOptions} />
+              <Select value={form.parent_asset_id || ''} onChange={async (v) => {
+                let upd = { ...form, parent_asset_id: v };
+                if (v) {
+                  try { const { data } = await api.get(`/api/lookup/asset/${encodeURIComponent(v)}`);
+                    if (!upd.area_location_service) upd.area_location_service = data.area_location_service || '';
+                    if (!upd.manufacturer) upd.manufacturer = data.manufacturer || '';
+                  } catch (e) { /* ignore */ }
+                }
+                setForm(upd);
+              }} options={assetOptions} />
             </FormField>
             <FormField label="Category"><TextInput value={form.category} onChange={(v) => setForm({...form, category: v})} /></FormField>
             <FormField label="Manufacturer"><TextInput value={form.manufacturer} onChange={(v) => setForm({...form, manufacturer: v})} /></FormField>

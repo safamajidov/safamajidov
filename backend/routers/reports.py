@@ -236,3 +236,47 @@ async def import_xlsx(request: Request, resource: str, file: UploadFile = File(.
 
     await log_audit(db, user["email"], "IMPORT", resource, file.filename or "unknown", summary)
     return summary
+
+
+# Blank Excel template with the canonical column headers per resource
+TEMPLATE_COLUMNS = {
+    "assets": ["asset_id", "parent_asset_id", "asset_sub_type_id", "part_number", "serial_number", "description", "manufacturer", "model", "area_location_service", "category", "criticality", "status", "asset_image_path", "document_file", "cost"],
+    "work-orders": ["request_no", "work_order_no", "work_title", "maintenance_type", "work_type", "priority", "wo_status", "requested_by", "assigned_to", "parent_asset_id", "asset_sub_type_id", "discipline", "area_location_service", "permit_no", "isolation_no", "frequency", "target_date", "start_date", "work_completion_date", "closed_by", "man_hours", "downtime_hours", "operation_hours", "materials", "tools", "remarks"],
+    "parts": ["part_number", "mmid", "brief_description", "category", "manufacturer", "model", "serial_number", "parent_asset_id", "asset_sub_type_id", "area_location_service", "stock_location", "preferred_supplier", "supplier_part_number", "lead_time_days", "criticality", "stock_item", "status", "condition_code", "minimum_stock", "maximum_stock", "reorder_point", "required_quantity", "on_hand_quantity", "unit_cost", "gl_account", "storage_location", "eol_date", "eos_date", "ltb_date", "obsolescence_risk"],
+    "employees": ["employee_id", "first_name", "last_name", "email", "image_path", "hourly_rate", "job_title", "department", "project_wbs", "cost_center", "shift_type", "work_location", "reporting_manager", "birthday", "ppe_size", "boot_size", "personal_phone", "work_phone", "home_address", "zip_post_code", "country", "state_province", "alternate_email", "hire_date", "employment_status"],
+    "projects": ["project_wbs", "project_name", "client", "location", "start_date", "end_date", "project_status", "project_manager", "description", "document_folder_path"],
+    "order-tracking": ["msr_title", "msr_number", "part_number", "quantity", "requested_by", "order_status", "priority", "estimated_cost", "cost", "msr_date", "pr_number", "pr_date", "po_number", "po_date", "delivery_date", "notes", "comments"],
+    "pat-tests": ["equipment_id", "pat_id", "equipment_name", "location", "owner", "test_date", "re_test_interval_months", "re_test_due_date", "test_methodology", "tester_model", "tester_calibration_due_date", "test_engineer", "test_result", "certificate_scan_file", "comments"],
+    "training": ["employee_id", "employee_email", "full_name", "job_title", "training_name", "category", "trainer_company", "issue_date", "training_date", "expiry_date", "duration_hours", "score", "certificate_number", "certificate_file", "comments"],
+    "tools": ["tool_id", "tool_name", "category", "location", "serial_number", "responsible_person", "condition", "calibration_required", "calibration_interval_months", "last_calibration_date", "next_calibration_date", "calibration_vendor", "department", "project", "handover_to", "record_status"],
+    "calibration": ["equipment_id", "test_date", "next_calibration_date", "result", "calibration_method", "calibrated_by", "certificate_number"]
+}
+
+
+@router.get("/{resource}/template.xlsx")
+async def download_template(request: Request, resource: str):
+    """Download a blank .xlsx template with the canonical column headers for the resource."""
+    db = request.app.mongodb
+    await get_current_user(request, db)
+    cols = TEMPLATE_COLUMNS.get(resource)
+    if not cols:
+        raise HTTPException(404, "No template for resource")
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = resource[:31]
+    ws.append(cols)
+    # Style header row bold
+    for cell in ws[1]:
+        cell.font = openpyxl.styles.Font(bold=True)
+    # Autosize columns roughly
+    for col_idx, col in enumerate(cols, start=1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(col_idx)].width = max(15, len(col) + 2)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={resource}_template.xlsx"}
+    )

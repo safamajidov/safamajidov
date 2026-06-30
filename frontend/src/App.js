@@ -27,6 +27,7 @@ const OrderTracking = lazy(() => import('./pages/OrderTracking'));
 const PATTests = lazy(() => import('./pages/PATTests'));
 const Approvals = lazy(() => import('./pages/Approvals'));
 const Reliability = lazy(() => import('./pages/Reliability'));
+const ExpiringSoon = lazy(() => import('./pages/ExpiringSoon'));
 
 const LazyFallback = () => (
   <div className="flex items-center justify-center min-h-[60vh] text-zinc-500 text-sm uppercase tracking-wider" data-testid="lazy-loading">
@@ -59,6 +60,7 @@ function App() {
     { path: '/training', element: <Training /> },
     { path: '/approvals', element: <Approvals /> },
     { path: '/reliability', element: <Reliability /> },
+    { path: '/expiring', element: <ExpiringSoon /> },
     { path: '/reports', element: <Reports /> },
     { path: '/settings', element: <Settings /> },
   ];

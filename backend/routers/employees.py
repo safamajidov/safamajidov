@@ -73,8 +73,16 @@ class EmployeeUpdate(BaseModel):
 async def get_employees(request: Request):
     db = request.app.mongodb
     await get_current_user(request, db)
+    from utils.paging import parse_paging, build_filter
+    skip, limit, q = parse_paging(request.query_params)
+    flt = build_filter(q, ["employee_id", "first_name", "last_name", "email", "job_title", "department", "project_wbs"])
+    if request.query_params.get("paged") == "1" or q or request.query_params.get("skip") or request.query_params.get("limit"):
+        total = await db.employees.count_documents(flt)
+        items = await db.employees.find(flt, {"_id": 0}).skip(skip).limit(limit).to_list(limit)
+        for emp in items:
+            emp["full_name"] = f"{emp.get('first_name','')} {emp.get('last_name','')}".strip()
+        return {"items": items, "total": total, "skip": skip, "limit": limit}
     employees = await db.employees.find({}, {"_id": 0}).to_list(5000)
-    # Auto compute full_name on read
     for emp in employees:
         emp["full_name"] = f"{emp.get('first_name','')} {emp.get('last_name','')}".strip()
     return employees

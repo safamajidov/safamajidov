@@ -122,7 +122,15 @@ function Employees() {
             <FormField label="Hourly Rate"><NumberInput step="0.01" value={form.hourly_rate} onChange={(v) => setForm({...form, hourly_rate: v})} /></FormField>
             <FormField label={t('status')}><Select value={form.employment_status} onChange={(v) => setForm({...form, employment_status: v})} options={['Active', 'Inactive', 'On Leave', 'Terminated']} /></FormField>
             <FormField label={t('projectWbs')}>
-              <Select value={form.project_wbs || ''} onChange={(v) => setForm({...form, project_wbs: v})} options={projectOptions} />
+              <Select value={form.project_wbs || ''} onChange={async (v) => {
+                let upd = { ...form, project_wbs: v };
+                if (v) {
+                  try { const { data } = await api.get(`/api/lookup/project/${encodeURIComponent(v)}`);
+                    upd.project_name = data.project_name; upd.client = data.client;
+                  } catch (e) { /* ignore */ }
+                }
+                setForm(upd);
+              }} options={projectOptions} />
             </FormField>
             <FormField label="Cost Center"><TextInput value={form.cost_center} onChange={(v) => setForm({...form, cost_center: v})} /></FormField>
             <FormField label="Reporting Manager"><TextInput value={form.reporting_manager} onChange={(v) => setForm({...form, reporting_manager: v})} /></FormField>
