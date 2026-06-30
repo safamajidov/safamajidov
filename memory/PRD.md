@@ -1,70 +1,76 @@
 # Glensol CMMS – Product Requirements Document
 
 ## Original Problem Statement
-Build a fully-automated CMMS for industrial maintenance teams. After a HARD RESET the user demanded:
-- 10 modules with the canonical "Project Info" template (CRUD + per-column filters + Excel import/export/template).
-- An expiry tracking + notifications layer over PAT, Training and Tool calibration.
-- A Management Dashboard driven by real data.
-- A fully-automated Work Order lifecycle (atomic numbering, machine-readable frequency, auto-regen on closure for PM/PdM, release window, daily scheduler, chat alerts).
+Fully-automated CMMS with auth (8 roles), 10 modules built from the canonical Project Info template, expiry tracking, management dashboard, fully-automated Work Order lifecycle, and a Settings page that genuinely controls menus / branding / login / per-module schema and inter-module relationships.
 
 ## User Preferences
-- Language: **Azerbaijani (az)** — agent must reply in Azerbaijani.
+- **Language**: Azerbaijani (az).
 - Strict scope discipline; do not invent unrelated modules.
 
-## Sidebar (13 menus)
-Dashboard · Project Info · Employees · Assets · Work Orders · Parts · Order Tracking · PAT Test · Tools · Training Plan · Reliability · Due / Expiring · Settings.
+## Sidebar (13 menus, db-driven)
+Dashboard · Project Info · Employees · Assets · Work Orders · Parts · Order Tracking · PAT Test · Tools · Training Plan · Reliability · Due / Expiring · Settings. **Loaded from `/api/settings/menu-order` via `MenuContext`**, with admin-saved order / labels / icons / hidden flags applied live.
 
 ## Modules (iter 10)
-All 10 data modules share the reusable `frontend/src/components/DataModule.jsx` pattern: paginated table, debounced global search, per-column filters, CRUD modal with text / textarea / date / number / boolean / select / linked-dropdown (with auto-fill) / file / computed fields, status colour badges, Excel template/export/import buttons, file uploads via `/api/files/upload`. Reliability is read-only and computed from Work Orders.
-
-## Auto-calculated fields
-- Employees: `full_name` = `first_name + " " + last_name`.
-- PAT Test: `re_test_due_date` = `test_date + re_test_interval_months`.
-- Tools: `next_calibration_date` = `last_calibration_date + calibration_interval_months`.
-- Reliability: MTBF/MTTR/Availability derived from Work Orders.
+All 10 modules use the reusable `DataModule.jsx`: paged table, global search, per-column filters, CRUD modal (text / textarea / date / number / boolean / select / linked / computed / file), status badges, Excel template / export / import, file upload, linked-dropdown auto-fill, computed fields.
 
 ## Expiry Tracking + Notification Bell (iter 11)
-- 3-tier taxonomy: **Valid / Expiring Soon / Expired**; 4-tier severity ok/notice/warning/critical.
-- Configurable lead times (default 30/14/7 days) persisted in `settings` collection key `expiry_lead_time`, editable by Admin via PUT `/api/expiry/lead-time` (accepts 3-tier and legacy 2-tier keys).
-- Endpoint `GET /api/expiry/upcoming?days=N&lead_warning=&lead_notice=&lead_critical=` aggregates PAT, Training, Tools and returns `{ items, counts, by_module, lead_time }`.
-- Frontend: `pages/Expiring.js` sortable consolidated page + `components/NotificationBell.jsx` (polls every 60 s in top bar).
+- 3-tier status `Valid / Expiring Soon / Expired` + 4-tier severity. Lead times configurable (default 30/14/7) via `/api/expiry/lead-time`.
+- `/due-expiring` consolidated page + top-bar `NotificationBell` polling `/api/expiry/upcoming` every 60 s.
 
-## Management Dashboard (iter 11)
-- Filter bar: Project (WBS), From/To Date, Discipline, Area.
-- 5 KPI cards: Total / Open / In Progress / Closed / Overdue WO.
-- 4 charts (recharts): Maintenance Type pie, Priority bar, Status bar, Discipline bar.
-- 4 secondary KPI cards: On-Time Rate, Backlog (count + man-hours), Maintenance Cost, PO Value.
-- Lists: Overdue WOs, Low-Stock Parts (≤ reorder_point), Upcoming Expiries, Critical-Asset Reliability table.
-- Expiry overview triplet (PAT / Training / Tools) with Valid/Expiring/Expired counts.
-- Asset Criticality pie + side stats.
-- Endpoints: `/api/dashboard/management-kpis`, `/filter-options`, `/low-stock-parts`, `/reliability-kpis`, `/overdue-work-orders`.
+## Management Dashboard (iter 11/13)
+- **No filter bar** (removed in iter 13 — Block 5).
+- 5 KPI cards (Total/Open/In Progress/Closed/Overdue), 4 charts (recharts), 4 secondary KPI cards (On-Time Rate, Backlog, Maint Cost, PO Value), lists (Overdue WOs / Low-Stock Parts / Upcoming Expiries), 3 expiry-overview tiles (PAT/Training/Tools), Reliability table for critical assets, Asset Criticality pie + side stats. All from real data.
 
-## Work Order Full Automation (iter 12) — NEW
-1. **Atomic per-type counter** in MongoDB `counters` collection.
-   - Preventive → `PRM-####`, Predictive → `PRD-####`, Corrective → `CRM-####`.
-   - `next_wo_no(db, maintenance_type)` uses `findOneAndUpdate({$inc:{seq:1}}, upsert)` with `ReturnDocument.AFTER` — safe under concurrency, NEVER reuses numbers, even after deletion. Seeded once from any pre-existing max number.
-   - `GET /api/work-orders/counters/status` returns `{ <Type>: { prefix, current, next } }` for UI.
-2. **Frequency value + unit** (machine-readable). `parse_frequency()` accepts explicit `frequency_value` + `frequency_unit` or legacy text (Daily / Weekly / Bi-Weekly / Monthly / Quarterly / Semi-Annual / Annual / N Months …) and normalises to `{value, unit, label}`. Units: Days / Weeks / Months / Years.
-3. **Auto-regen on closure** (PM / PdM only). When `wo_status` transitions to Completed or Closed: `auto_regenerate(db, wo_no)` creates EXACTLY ONE next-cycle WO with `wo_status='Scheduled'`, `target_date = work_completion_date + interval`, copies the spec'd fields, resets man_hours/start_date/etc., sets `requested_by='System (Auto)'`, sets `generated_from_wo_no=<parent>` and flags the parent with `next_generated=True` + `next_wo_no=<child>`. Idempotency guard inside `auto_regenerate` prevents duplicates. Corrective never regenerates. Self-heal path: if a parent is already terminal but never regenerated (e.g. legacy import), the next PUT touching its status fires the regen.
-4. **Release window**. `release_due_scheduled_wos(db, window_days=30)` promotes Scheduled PM/PdM WOs whose `target_date ≤ today+30d` to Open and sends an in-app chat message to `assigned_to` + their `reporting_manager` (looked up via `employees`) + discipline owner (employees whose `job_title` matches discipline). Also drops a notification row for the bell.
-5. **Daily scheduler**. `apscheduler` cron job at 00:30 UTC runs `run_wo_automation_daily(db)` (release + overdue flag). `mark_overdue_wos(db)` sets `is_overdue=True` for non-Closed WOs with past `target_date`. Admin/Management can trigger manually via `POST /api/work-orders/run-automation`.
-6. **GET tabs**. `GET /api/work-orders?view=active` (default) excludes Scheduled. `?view=scheduled` returns only Scheduled. `?view=all` returns everything.
-7. **UI**. `WorkOrders.js` shows 3 tabs (Active / Scheduled-Upcoming / All), a "Next numbers" counter strip, a "Run Daily Automation" button for admins, and a banner on the Scheduled tab. Frequency value+unit form fields with a computed Frequency label. `DataModule.jsx` extended with `extraQuery` prop. `Layout.js` now mounts the global `ChatWidget` for in-app messaging.
+## Work Order Full Automation (iter 12)
+1. **Atomic per-type counter** `counters` collection — PRM/PRD/CRM-####, never reused.
+2. **Machine-readable Frequency** `(value, unit)`; legacy text parsed.
+3. **Auto-regen on closure** for PM/PdM — `auto_regenerate()` creates exactly one next-cycle WO (status=Scheduled, target = WCD + interval), copies/resets fields per spec, sets `requested_by='System (Auto)'`, flags parent `next_generated=True` (idempotent + self-heal). CRM never regenerates.
+4. **Release window** — daily scheduler promotes Scheduled→Open when ≤ 30 days; sends in-app chat alerts to `assigned_to` + reporting manager + discipline owner; bumps bell.
+5. **Daily scheduler** — APScheduler 00:30 UTC. Admin manual trigger via `POST /api/work-orders/run-automation`. Past-target non-Closed WOs flagged `is_overdue`.
+6. **GET tabs** — `?view=active|scheduled|all`.
+
+## Users ↔ Employees + Super-Admin (iter 13 – Block 1)
+- Each user has `employee_id` linking to one Employee record. `/api/users` returns `user.employee` snapshot.
+- One designated **Super-Admin** (`is_super_admin: true`). Only they can access Settings (menu hidden + route gated).
+- Admin can create / edit / deactivate users, link them to Employees, assign role from 8 options, reset passwords.
+- Endpoints:
+  - `GET /api/users/employees-for-linking` — employees with `already_linked` flag for dropdown.
+  - `POST /api/users/transfer-super-admin { target_user_id }` — atomic transfer; target gets `role=Admin` + `is_super_admin=true`.
+- Safeguards: cannot demote / deactivate / delete the Super-Admin (must transfer first); cannot demote/deactivate/delete the last active Admin.
+- Self-heal at first `GET /api/users` promotes first Admin to Super-Admin if none exists.
+
+## Settings (iter 13 – Block 2)
+- **Backend `/api/settings/menu-order`** stores `{ order, hidden, labels, icons, custom }` and returns a resolved `menus[]` consumed by `MenuContext`.
+- **Menu Manager**: reorder (arrows), rename inline, change icon (Phosphor name dropdown), show/hide, reset.
+- **Branding**: change app name + logo (header + login). Persisted via `/api/settings/branding`.
+- **Login Screen Editor**: title, subtitle, logo URL, background URL through branding fields. Email/password inputs stay placeholder-free.
+- **Settings is now Super-Admin only** (`_require_admin → is_super_admin gate`).
+- All updates are **live** — `MenuContext.reload()` runs after Save and the sidebar refreshes without reloading the page.
+
+## Work Orders – Sub Asset ID linked (iter 13 – Block 4)
+- `asset_sub_type_id` is now a **linked dropdown** to Assets (like `parent_asset_id`).
+- When a Parent Asset is selected, sub-options are filtered to its children if any exist; otherwise the full Assets list is shown (graceful fallback).
+- Selecting a sub-asset auto-fills `asset_description`, `manufacturer`, `model`, `serial_number`, `area_location_service`.
+- Powered by a new `linkedFilter(form, opts)` prop in `DataModule.jsx`.
+
+## Auto-calculated fields (kept from earlier iters)
+- Employees `full_name`, PAT `re_test_due_date`, Tools `next_calibration_date`, Reliability MTBF/MTTR/Availability.
 
 ## What's Implemented (timeline)
-- iter 10 (2026-02-XX): All 10 modules + DataModule (49/49 backend PASS).
-- iter 11 (2026-02-XX): Expiry tracking, NotificationBell, Management Dashboard (10 new + 49 regression PASS).
-- iter 12 (2026-06-30): Work Order full automation — atomic numbers, frequency normalisation, auto-regen, release window, daily scheduler, chat alerts, view tabs (28/28 PASS, 0 bugs).
+- iter 10 — 10 modules + DataModule (49/49 PASS).
+- iter 11 — Expiry + NotificationBell + Dashboard (10/10 + 49 regression PASS).
+- iter 12 — WO full automation (28/28 PASS).
+- iter 13 — Blocks 1+2+4+5 (Users↔Employees + Super-Admin, Settings menu/branding live, WO sub-asset linked, Dashboard filter bar removed). **Backend 22/22 PASS · Frontend 14/14 PASS**. 1 CRITICAL Pydantic bug found and patched in-flight (`MenuOrderUpdate` missing fields).
 
-## Backlog / P1
-- Gate the "Scheduled" status select to PM/PdM only in the UI (Corrective Scheduled would otherwise never release).
-- Server-side per-column filtering across all modules.
-- WebSocket push for the notification bell instead of 60 s polling.
-
-## Backlog / P2
-- Email digest of due/expiring items.
-- Bulk delete, saved filter presets, inline edit, audit-log viewer per record.
-- Multi-tenant workspaces.
+## Backlog
+- **Block 3 (deferred — explicitly noted by user as the hardest):**
+  - 3.1 Field / Column Manager per module (add/rename/hide/reorder fields; reflect in table, form, Excel).
+  - 3.2 Relationship Builder (configurable linked dropdowns between modules).
+- (P1) Settings i18n consistency (tabs render in Azerbaijani while body is English).
+- (P1) Replace MenuContext static fallback with a loader-state to avoid the brief flicker on first load.
+- (P1) JWT claim for is_super_admin to remove the per-call `users.find_one`.
+- (P1) `list_users` N+1 → single `$in` for employee lookup.
+- (P2) Bulk delete, saved filter presets, inline edit, multi-tenant, WebSocket push for the bell, email digests.
 
 ## Credentials
-See `/app/memory/test_credentials.md` (Admin: `admin@glensol.com` / `Admin@123`).
+See `/app/memory/test_credentials.md` (Admin / Super-Admin: `admin@glensol.com` / `Admin@123`).
