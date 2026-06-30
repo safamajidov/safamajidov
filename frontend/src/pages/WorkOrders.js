@@ -25,7 +25,7 @@ const config = {
       linkedResource: 'employees', linkedIdField: 'employee_id', linkedLabelField: 'first_name', filter: 'text' },
     { key: 'assigned_to', label: 'Assigned To', type: 'linked',
       linkedResource: 'employees', linkedIdField: 'employee_id', linkedLabelField: 'first_name', filter: 'text' },
-    { key: 'parent_asset_id', label: 'Parent Asset ID', type: 'linked',
+    { key: 'parent_asset_id', label: 'Parent Asset ID', required: true, type: 'linked',
       linkedResource: 'assets', linkedIdField: 'asset_id', linkedLabelField: 'description',
       autoFill: { description: 'asset_description', manufacturer: 'manufacturer', model: 'model', serial_number: 'serial_number', area_location_service: 'area_location_service' },
       filter: 'text' },
