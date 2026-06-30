@@ -13,7 +13,7 @@ from routers import (
     auth, assets, work_orders, parts, tools, calibration, training,
     reliability, dashboard, notifications, reports, lists_router, settings,
     employees, projects, order_tracking, pat_tests, users, audit_log,
-    files, qr_codes, backup, approvals, ws, chat, cross_links
+    files, qr_codes, backup, approvals, ws, chat, cross_links, custom_fields
 )
 from utils.seed import seed_admin, seed_lists, seed_role_permissions
 from utils.scheduler import run_pm_auto_generation, run_daily_alerts
@@ -69,6 +69,9 @@ async def lifespan(app: FastAPI):
     await app.mongodb.chat_messages.create_index("participants")
     await app.mongodb.chat_messages.create_index("broadcast_recipients")
     await app.mongodb.chat_messages.create_index([("from_user", 1), ("read_by", 1)])
+    await app.mongodb.chat_messages.create_index([("body", "text")])
+    await app.mongodb.custom_fields.create_index([("resource_type", 1), ("field_name", 1)], unique=True)
+    await app.mongodb.custom_fields.create_index([("resource_type", 1), ("order", 1)])
     
     await seed_admin(app.mongodb)
     await seed_lists(app.mongodb)
@@ -130,3 +133,4 @@ app.include_router(approvals.router, prefix="/api/approvals", tags=["approvals"]
 app.include_router(ws.router, prefix="/api/ws", tags=["websocket"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 app.include_router(cross_links.router, prefix="/api/links", tags=["links"])
+app.include_router(custom_fields.router, prefix="/api/custom-fields", tags=["custom-fields"])

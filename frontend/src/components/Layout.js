@@ -123,7 +123,7 @@ function Layout({ children }) {
         <div className="p-6 border-b border-zinc-800 flex items-center justify-between">
           <div className="flex items-center gap-3">
             {branding.logo_url ? (
-              <img src={branding.logo_url} alt="Logo" className="h-8 w-auto" data-testid="sidebar-logo" />
+              <img src={branding.logo_url} alt="Logo" className="h-8 w-auto" loading="lazy" data-testid="sidebar-logo" />
             ) : null}
             <div>
               <h1 className="text-xl font-bold tracking-tight" style={{ color: branding.primary_color || '#facc15' }} data-testid="sidebar-site-name">{branding.site_name || 'CMMS'}</h1>

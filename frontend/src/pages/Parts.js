@@ -5,6 +5,7 @@ import { Plus, Pencil, Trash, Warning } from '@phosphor-icons/react';
 import Modal from '../components/Modal';
 import { FormField, TextInput, NumberInput, Select, FormActions } from '../components/FormFields';
 import RelatedItems from '../components/RelatedItems';
+import CustomFieldsInputs from '../components/CustomFieldsInputs';
 
 function Parts() {
   const { api } = useAuth();
@@ -129,6 +130,7 @@ function Parts() {
             <FormField label="Category"><TextInput value={form.category} onChange={(v) => setForm({...form, category: v})} /></FormField>
             <FormField label="Manufacturer"><TextInput value={form.manufacturer} onChange={(v) => setForm({...form, manufacturer: v})} /></FormField>
             <FormField label="Criticality"><TextInput value={form.criticality} onChange={(v) => setForm({...form, criticality: v})} /></FormField>
+            <CustomFieldsInputs resourceType="part" form={form} setForm={setForm} />
           </div>
           <FormActions onCancel={() => setModalOpen(false)} loading={saving} />
         </form>

@@ -53,7 +53,18 @@ class AssetUpdate(BaseModel):
 async def get_assets(request: Request):
     db = request.app.mongodb
     await get_current_user(request, db)
-    
+
+    from utils.paging import parse_paging, build_filter
+    skip, limit, q = parse_paging(request.query_params)
+    flt = build_filter(q, ["asset_id", "description", "manufacturer", "model", "serial_number", "category", "area_location_service", "location", "discipline"])
+
+    # If client asks for paged response (skip/limit/q present), return {items,total}
+    if request.query_params.get("paged") == "1" or q or request.query_params.get("skip") or request.query_params.get("limit"):
+        total = await db.assets.count_documents(flt)
+        items = await db.assets.find(flt, {"_id": 0}).skip(skip).limit(limit).to_list(limit)
+        return {"items": items, "total": total, "skip": skip, "limit": limit}
+
+    # Backward-compatible: legacy clients get the flat array
     assets = await db.assets.find({}, {"_id": 0}).to_list(1000)
     return assets
 

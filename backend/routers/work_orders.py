@@ -90,13 +90,23 @@ async def _generate_wo_no(db, maintenance_type: str) -> str:
 async def get_work_orders(request: Request, status: Optional[str] = None, asset_id: Optional[str] = None):
     db = request.app.mongodb
     await get_current_user(request, db)
-    
+
+    from utils.paging import parse_paging, build_filter
+    skip, limit, q = parse_paging(request.query_params)
+
     query = {}
     if status:
         query["wo_status"] = status
     if asset_id:
         query["asset_ids"] = asset_id
-    
+
+    flt = build_filter(q, ["work_order_no", "work_title", "assigned_to", "priority", "wo_status", "maintenance_type", "discipline", "permit_no"], base=query)
+
+    if request.query_params.get("paged") == "1" or q or request.query_params.get("skip") or request.query_params.get("limit"):
+        total = await db.work_orders.count_documents(flt)
+        items = await db.work_orders.find(flt, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+        return {"items": items, "total": total, "skip": skip, "limit": limit}
+
     work_orders = await db.work_orders.find(query, {"_id": 0}).sort("created_at", -1).to_list(2000)
     return work_orders
 

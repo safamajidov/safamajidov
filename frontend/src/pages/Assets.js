@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLists } from '../contexts/ListsContext';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,9 @@ import AssetTreeView from '../components/AssetTreeView';
 import FileAttachments from '../components/FileAttachments';
 import QRCodeButton from '../components/QRCodeButton';
 import RelatedItems from '../components/RelatedItems';
+import CustomFieldsInputs from '../components/CustomFieldsInputs';
+import Pagination from '../components/Pagination';
+import { useDebounce } from '../hooks/useDebounce';
 
 function Assets() {
   const { api } = useAuth();
@@ -18,25 +21,41 @@ function Assets() {
   const [hierarchy, setHierarchy] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebounce(searchTerm, 350);
   const [view, setView] = useState('list');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
+  const [skip, setSkip] = useState(0);
+  const [limit] = useState(25);
+  const [total, setTotal] = useState(0);
 
-  useEffect(() => { loadAll(); }, []);
-
-  const loadAll = async () => {
+  const loadList = useCallback(async () => {
     try {
-      const [list, tree] = await Promise.all([
-        api.get('/api/assets'),
-        api.get('/api/assets/hierarchy')
-      ]);
-      setAssets(list.data);
-      setHierarchy(tree.data);
+      setLoading(true);
+      const params = new URLSearchParams({ paged: '1', skip: String(skip), limit: String(limit) });
+      if (debouncedSearch) params.set('q', debouncedSearch);
+      const { data } = await api.get(`/api/assets?${params.toString()}`);
+      setAssets(data.items || []);
+      setTotal(data.total || 0);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
-  };
+  }, [api, skip, limit, debouncedSearch]);
+
+  const loadTree = useCallback(async () => {
+    try {
+      const { data } = await api.get('/api/assets/hierarchy');
+      setHierarchy(data);
+    } catch (e) { /* ignore */ }
+  }, [api]);
+
+  useEffect(() => { loadList(); }, [loadList]);
+  useEffect(() => { loadTree(); }, [loadTree]);
+  // Reset to page 1 when search changes
+  useEffect(() => { setSkip(0); }, [debouncedSearch]);
+
+  const loadAll = () => { loadList(); loadTree(); };
 
   const openCreate = () => {
     setEditing(null);
@@ -77,19 +96,17 @@ function Assets() {
     }
   };
 
-  const filtered = assets.filter(a =>
-    a.asset_id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    a.description?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Server-side filtering now; assets is already the page slice.
+  const filtered = assets;
 
-  if (loading) return <div className="text-zinc-400">{t('loading')}</div>;
+  if (loading && assets.length === 0) return <div className="text-zinc-400">{t('loading')}</div>;
 
   return (
     <div className="space-y-6" data-testid="assets-page">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{t('assets')}</h1>
-          <p className="text-sm text-zinc-400 mt-1 font-mono">{assets.length} items</p>
+          <p className="text-sm text-zinc-400 mt-1 font-mono">{total} items{debouncedSearch ? ` (search: "${debouncedSearch}")` : ''}</p>
         </div>
         <div className="flex items-center gap-2">
           <div className="flex border border-zinc-800">
@@ -166,6 +183,7 @@ function Assets() {
             </table>
           </div>
         )}
+        <Pagination skip={skip} limit={limit} total={total} onChange={({ skip: s }) => setSkip(s)} />
         </div>
       )}
 
@@ -208,6 +226,7 @@ function Assets() {
             <FormField label={t('projectWbs')}>
               <Select value={form.project_wbs} onChange={(v) => setForm({...form, project_wbs: v})} options={lists.project_wbs_list || []} />
             </FormField>
+            <CustomFieldsInputs resourceType="asset" form={form} setForm={setForm} />
           </div>
           <FormActions onCancel={() => setModalOpen(false)} loading={saving} />
         </form>

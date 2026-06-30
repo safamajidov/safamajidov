@@ -36,7 +36,7 @@ function Login() {
         <div className="card p-8" style={branding.login_background_url ? { backgroundColor: 'rgba(24,24,27,0.92)', backdropFilter: 'blur(8px)' } : {}}>
           <div className="mb-8 flex items-center gap-4">
             {branding.logo_url ? (
-              <img src={branding.logo_url} alt="Logo" className="h-12 w-auto" data-testid="login-logo" />
+              <img src={branding.logo_url} alt="Logo" className="h-12 w-auto" loading="lazy" data-testid="login-logo" />
             ) : null}
             <div>
               <h1 className="text-3xl font-bold tracking-tight mb-2" style={{ color: branding.primary_color || '#facc15' }} data-testid="login-title">

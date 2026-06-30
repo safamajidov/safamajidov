@@ -5,6 +5,7 @@ import { Plus, Pencil, Trash } from '@phosphor-icons/react';
 import Modal from '../components/Modal';
 import { FormField, TextInput, Select, TextArea, FormActions } from '../components/FormFields';
 import RelatedItems from '../components/RelatedItems';
+import CustomFieldsInputs from '../components/CustomFieldsInputs';
 
 function Projects() {
   const { api } = useAuth();
@@ -109,6 +110,7 @@ function Projects() {
             <FormField label={t('endDate')}><TextInput type="date" value={form.end_date?.slice(0,10)} onChange={(v) => setForm({...form, end_date: v})} /></FormField>
             <div className="md:col-span-2"><FormField label={t('description')}><TextArea value={form.description} onChange={(v) => setForm({...form, description: v})} /></FormField></div>
             <div className="md:col-span-2"><FormField label="Document Folder Path"><TextInput value={form.document_folder_path} onChange={(v) => setForm({...form, document_folder_path: v})} /></FormField></div>
+            <CustomFieldsInputs resourceType="project" form={form} setForm={setForm} />
           </div>
           <FormActions onCancel={() => setModalOpen(false)} loading={saving} />
         </form>

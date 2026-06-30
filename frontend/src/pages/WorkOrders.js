@@ -1,12 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLists } from '../contexts/ListsContext';
 import { useTranslation } from 'react-i18next';
-import { Plus, Pencil, Trash, Kanban, ListBullets, Funnel, CheckSquare, X } from '@phosphor-icons/react';
+import { Plus, Pencil, Trash, Kanban, ListBullets, Funnel, CheckSquare, X, MagnifyingGlass } from '@phosphor-icons/react';
 import Modal from '../components/Modal';
 import { FormField, TextInput, Select, TextArea, NumberInput, FormActions } from '../components/FormFields';
 import FileAttachments from '../components/FileAttachments';
 import QRCodeButton from '../components/QRCodeButton';
+import CustomFieldsInputs from '../components/CustomFieldsInputs';
+import Pagination from '../components/Pagination';
+import { useDebounce } from '../hooks/useDebounce';
 
 const STATUSES = ['Open', 'In Progress', 'Completed', 'Pending Approval', 'Closed'];
 
@@ -19,6 +22,8 @@ function WorkOrders() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebounce(searchTerm, 350);
   const [view, setView] = useState('list');
   const [modalOpen, setModalOpen] = useState(false);
   const [approvalOpen, setApprovalOpen] = useState(false);
@@ -27,23 +32,36 @@ function WorkOrders() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
+  const [skip, setSkip] = useState(0);
+  const [limit] = useState(25);
+  const [total, setTotal] = useState(0);
 
-  useEffect(() => { loadAll(); }, [statusFilter]);
-
-  const loadAll = async () => {
+  const loadList = useCallback(async () => {
     try {
-      const url = statusFilter ? `/api/work-orders?status=${statusFilter}` : '/api/work-orders';
-      const [wos, ast, usr] = await Promise.all([
-        api.get(url),
-        api.get('/api/assets'),
-        api.get('/api/users')
-      ]);
-      setWorkOrders(wos.data);
-      setAssets(ast.data);
-      setUsers(usr.data);
+      setLoading(true);
+      const params = new URLSearchParams({ paged: '1', skip: String(skip), limit: String(limit) });
+      if (statusFilter) params.set('status', statusFilter);
+      if (debouncedSearch) params.set('q', debouncedSearch);
+      const { data } = await api.get(`/api/work-orders?${params.toString()}`);
+      setWorkOrders(data.items || []);
+      setTotal(data.total || 0);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
-  };
+  }, [api, skip, limit, statusFilter, debouncedSearch]);
+
+  const loadAux = useCallback(async () => {
+    try {
+      const [ast, usr] = await Promise.all([api.get('/api/assets'), api.get('/api/users')]);
+      setAssets(Array.isArray(ast.data) ? ast.data : (ast.data.items || []));
+      setUsers(usr.data);
+    } catch (e) { /* ignore */ }
+  }, [api]);
+
+  useEffect(() => { loadList(); }, [loadList]);
+  useEffect(() => { loadAux(); }, [loadAux]);
+  useEffect(() => { setSkip(0); }, [statusFilter, debouncedSearch]);
+
+  const loadAll = () => { loadList(); loadAux(); };
 
   const openCreate = () => {
     setEditing(null);
@@ -183,7 +201,7 @@ function WorkOrders() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{t('workOrders')}</h1>
-          <p className="text-sm text-zinc-400 mt-1 font-mono">{workOrders.length} items</p>
+          <p className="text-sm text-zinc-400 mt-1 font-mono">{total} items{debouncedSearch ? ` (search: "${debouncedSearch}")` : ''}</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex border border-zinc-800">
@@ -197,13 +215,25 @@ function WorkOrders() {
       </div>
 
       {view === 'list' && (
-        <div className="flex items-center gap-3 overflow-x-auto">
-          <Funnel size={18} className="text-zinc-400 flex-shrink-0" />
-          <div className="flex gap-2 flex-nowrap">
-            <button onClick={() => setStatusFilter('')} className={`px-3 py-1.5 text-sm transition-colors whitespace-nowrap ${statusFilter === '' ? 'bg-yellow-400 text-black font-semibold' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'}`}>All</button>
-            {STATUSES.map(s => (
-              <button key={s} onClick={() => setStatusFilter(s)} className={`px-3 py-1.5 text-sm transition-colors whitespace-nowrap ${statusFilter === s ? 'bg-yellow-400 text-black font-semibold' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'}`}>{s}</button>
-            ))}
+        <div className="flex flex-col md:flex-row md:items-center gap-3">
+          <div className="relative flex-1 min-w-0">
+            <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="input-field w-full pl-9"
+              data-testid="wo-search-input"
+            />
+          </div>
+          <div className="flex items-center gap-3 overflow-x-auto">
+            <Funnel size={18} className="text-zinc-400 flex-shrink-0" />
+            <div className="flex gap-2 flex-nowrap">
+              <button onClick={() => setStatusFilter('')} className={`px-3 py-1.5 text-sm transition-colors whitespace-nowrap ${statusFilter === '' ? 'bg-yellow-400 text-black font-semibold' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'}`}>All</button>
+              {STATUSES.map(s => (
+                <button key={s} onClick={() => setStatusFilter(s)} className={`px-3 py-1.5 text-sm transition-colors whitespace-nowrap ${statusFilter === s ? 'bg-yellow-400 text-black font-semibold' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'}`}>{s}</button>
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -260,6 +290,7 @@ function WorkOrders() {
               </table>
             </div>
           )}
+          <Pagination skip={skip} limit={limit} total={total} onChange={({ skip: s }) => setSkip(s)} />
         </div>
       ) : renderKanban()}
 
@@ -359,6 +390,7 @@ function WorkOrders() {
                 </FormField>
               </>
             )}
+            <CustomFieldsInputs resourceType="work_order" form={form} setForm={setForm} />
           </div>
 
           {editing && (

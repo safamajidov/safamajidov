@@ -6,6 +6,7 @@ import { Plus, Pencil, Trash } from '@phosphor-icons/react';
 import Modal from '../components/Modal';
 import { FormField, TextInput, Select, NumberInput, FormActions } from '../components/FormFields';
 import RelatedItems from '../components/RelatedItems';
+import CustomFieldsInputs from '../components/CustomFieldsInputs';
 
 function Employees() {
   const { api } = useAuth();
@@ -125,6 +126,7 @@ function Employees() {
             </FormField>
             <FormField label="Cost Center"><TextInput value={form.cost_center} onChange={(v) => setForm({...form, cost_center: v})} /></FormField>
             <FormField label="Reporting Manager"><TextInput value={form.reporting_manager} onChange={(v) => setForm({...form, reporting_manager: v})} /></FormField>
+            <CustomFieldsInputs resourceType="employee" form={form} setForm={setForm} />
           </div>
           <FormActions onCancel={() => setModalOpen(false)} loading={saving} />
         </form>

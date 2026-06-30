@@ -9,10 +9,26 @@ from typing import Optional, List
 from datetime import datetime, timezone
 import uuid
 
+import re
 from utils.auth_utils import get_current_user
 from utils.websocket_manager import manager
 
 router = APIRouter()
+
+MENTION_RE = re.compile(r"@([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}|[A-Za-z]+)")
+
+
+def _extract_mentions(body: str) -> list:
+    """Extract @mentions from body. Returns list of normalized strings (emails lowercased, roles capitalized)."""
+    if not body:
+        return []
+    mentions = []
+    for m in MENTION_RE.findall(body):
+        if "@" in m:
+            mentions.append(m.lower())
+        else:
+            mentions.append(m.capitalize())
+    return list(dict.fromkeys(mentions))
 
 
 def _thread_id(a: str, b: str) -> str:
@@ -25,6 +41,9 @@ class MessageCreate(BaseModel):
     body: str
     related_resource_type: Optional[str] = None
     related_resource_id: Optional[str] = None
+    file_id: Optional[str] = None      # S3 file reference (uploaded via /api/files/upload)
+    file_name: Optional[str] = None
+    file_type: Optional[str] = None
 
 
 class MarkRead(BaseModel):
@@ -115,6 +134,7 @@ async def send_message(request: Request, data: MessageCreate):
         to_user = data.to_user.lower()
         thread_id = _thread_id(me, to_user)
         participants = sorted({me, to_user})
+        mentions = _extract_mentions(data.body)
         doc = {
             "message_id": message_id, "thread_id": thread_id,
             "from_user": me, "to_user": to_user,
@@ -122,6 +142,10 @@ async def send_message(request: Request, data: MessageCreate):
             "body": data.body.strip(),
             "related_resource_type": data.related_resource_type,
             "related_resource_id": data.related_resource_id,
+            "file_id": data.file_id,
+            "file_name": data.file_name,
+            "file_type": data.file_type,
+            "mentions": mentions,
             "read_by": [me],
             "created_at": now
         }
@@ -129,6 +153,8 @@ async def send_message(request: Request, data: MessageCreate):
         doc.pop("_id", None)
         # Real-time push
         await manager.send_to_user(to_user, {"event": "chat_message", "payload": doc})
+        # Notify @mentioned users (other than recipient)
+        await _notify_mentions(db, mentions, me, doc)
         return doc
 
     # Broadcast to role
@@ -136,6 +162,7 @@ async def send_message(request: Request, data: MessageCreate):
     role_users = await db.users.find({"role": role}, {"email": 1, "_id": 0}).to_list(500)
     recipients = sorted({u["email"].lower() for u in role_users} - {me})
     thread_id = f"role::{role.lower()}"
+    mentions = _extract_mentions(data.body)
     doc = {
         "message_id": message_id, "thread_id": thread_id,
         "from_user": me, "to_role": role,
@@ -143,13 +170,61 @@ async def send_message(request: Request, data: MessageCreate):
         "body": data.body.strip(),
         "related_resource_type": data.related_resource_type,
         "related_resource_id": data.related_resource_id,
+        "file_id": data.file_id,
+        "file_name": data.file_name,
+        "file_type": data.file_type,
+        "mentions": mentions,
         "read_by": [me], "created_at": now
     }
     await db.chat_messages.insert_one(doc)
     doc.pop("_id", None)
     for r in recipients:
         await manager.send_to_user(r, {"event": "chat_message", "payload": doc})
+    await _notify_mentions(db, mentions, me, doc)
     return doc
+
+
+async def _notify_mentions(db, mentions, sender, message_doc):
+    if not mentions:
+        return
+    body_preview = (message_doc.get("body") or "")[:120]
+    for m in mentions:
+        if "@" in m:  # user email
+            if m == sender:
+                continue
+            await db.notifications.insert_one({
+                "user_email": m,
+                "title": f"You were mentioned by {sender}",
+                "message": body_preview,
+                "type": "chat_mention",
+                "reference_id": message_doc.get("message_id"),
+                "link": "#chat",
+                "severity": "info",
+                "read": False,
+                "created_at": datetime.now(timezone.utc).isoformat()
+            })
+            await manager.send_to_user(m, {"event": "notification", "data": {
+                "title": f"@mention from {sender}", "message": body_preview, "severity": "info"
+            }})
+
+
+@router.get("/search")
+async def search_messages(request: Request, q: str = "", thread_id: Optional[str] = None, limit: int = 50):
+    """Full-text-ish search across chat messages the user can see."""
+    db = request.app.mongodb
+    user = await get_current_user(request, db)
+    me = user["email"].lower()
+    if not q or len(q.strip()) < 2:
+        return []
+    safe_q = re.escape(q.strip())
+
+    base = {"$or": [{"participants": me}, {"broadcast_recipients": me}]}
+    if thread_id:
+        base["thread_id"] = thread_id
+    base["body"] = {"$regex": safe_q, "$options": "i"}
+
+    msgs = await db.chat_messages.find(base, {"_id": 0}).sort("created_at", -1).limit(min(limit, 200)).to_list(min(limit, 200))
+    return msgs
 
 
 @router.post("/mark-read")

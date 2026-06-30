@@ -1,17 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useBranding } from '../contexts/BrandingContext';
 import { useLists } from '../contexts/ListsContext';
 import { useTranslation } from 'react-i18next';
-import { Plus, Pencil, Trash, Users as UsersIcon, ShieldCheck, ListChecks, ClockCounterClockwise, X, Check, Database, Download, Upload, Palette, ListNumbers, FileXls, ArrowUp, ArrowDown, EyeSlash, Eye } from '@phosphor-icons/react';
+import { Plus, Pencil, Trash, Users as UsersIcon, ShieldCheck, ListChecks, ClockCounterClockwise, X, Check, Database, Download, Upload, Palette, ListNumbers, FileXls, ArrowUp, ArrowDown, EyeSlash, Eye, Wrench } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import Modal from '../components/Modal';
 import { FormField, TextInput, Select, FormActions } from '../components/FormFields';
+import { useCustomFields } from '../contexts/CustomFieldsContext';
 
 const TABS = [
   { id: 'users', label: 'users', icon: UsersIcon },
   { id: 'roles', label: 'permissions', icon: ShieldCheck },
   { id: 'lists', label: 'lists', icon: ListChecks },
+  { id: 'custom-fields', label: 'customFields', icon: Wrench },
   { id: 'branding', label: 'branding', icon: Palette },
   { id: 'menu', label: 'menuOrder', icon: ListNumbers },
   { id: 'import', label: 'excelImport', icon: FileXls },
@@ -419,6 +421,180 @@ function BackupTab() {
   );
 }
 
+const RESOURCE_TYPES = [
+  { id: 'asset', label: 'Asset' },
+  { id: 'work_order', label: 'Work Order' },
+  { id: 'part', label: 'Part' },
+  { id: 'employee', label: 'Employee' },
+  { id: 'project', label: 'Project Info' },
+  { id: 'tool', label: 'Tool' },
+  { id: 'pat_test', label: 'PAT Test' },
+  { id: 'training', label: 'Training' },
+  { id: 'order_tracking', label: 'Order Tracking' }
+];
+
+const FIELD_TYPES = ['text', 'number', 'date', 'select', 'textarea', 'checkbox', 'url'];
+
+function CustomFieldsTab() {
+  const { api } = useAuth();
+  const { reload: reloadGlobal } = useCustomFields('');
+  const [resource, setResource] = useState('asset');
+  const [fields, setFields] = useState([]);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({ field_type: 'text', required: false, visible_in_list: false, order: 100 });
+
+  const load = useCallback(async () => {
+    try {
+      const { data } = await api.get(`/api/custom-fields/${resource}`);
+      setFields(data || []);
+    } catch (e) { toast.error('Failed to load fields'); }
+  }, [api, resource]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const openCreate = () => {
+    setEditing(null);
+    setForm({ field_type: 'text', required: false, visible_in_list: false, order: (fields.length + 1) * 10 });
+    setModalOpen(true);
+  };
+
+  const openEdit = (f) => {
+    setEditing(f);
+    setForm({ ...f, options: (f.options || []).join('\n') });
+    setModalOpen(true);
+  };
+
+  const save = async (e) => {
+    e.preventDefault();
+    try {
+      const payload = { ...form };
+      if (typeof payload.options === 'string') {
+        payload.options = payload.options.split('\n').map((o) => o.trim()).filter(Boolean);
+      }
+      if (editing) {
+        const { field_name, ...rest } = payload;
+        await api.put(`/api/custom-fields/${resource}/${editing.field_name}`, rest);
+        toast.success('Field updated');
+      } else {
+        await api.post(`/api/custom-fields/${resource}`, payload);
+        toast.success('Field created');
+      }
+      setModalOpen(false);
+      load();
+      reloadGlobal();
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Save failed');
+    }
+  };
+
+  const del = async (field_name) => {
+    if (!window.confirm(`Delete custom field "${field_name}"? Existing data is kept but no longer shown.`)) return;
+    try {
+      await api.delete(`/api/custom-fields/${resource}/${field_name}`);
+      toast.success('Field deleted');
+      load();
+      reloadGlobal();
+    } catch (err) { toast.error('Delete failed'); }
+  };
+
+  const move = async (idx, dir) => {
+    const next = [...fields];
+    const j = idx + dir;
+    if (j < 0 || j >= next.length) return;
+    [next[idx], next[j]] = [next[j], next[idx]];
+    setFields(next);
+    try {
+      await api.post(`/api/custom-fields/${resource}/reorder`, { field_names: next.map((f) => f.field_name) });
+      reloadGlobal();
+    } catch (err) { toast.error('Reorder failed'); load(); }
+  };
+
+  return (
+    <div className="space-y-4" data-testid="custom-fields-tab">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div className="flex items-center gap-2">
+          <label className="text-xs uppercase tracking-wider text-zinc-400">Module:</label>
+          <select value={resource} onChange={(e) => setResource(e.target.value)} className="input-field" data-testid="cf-resource-select">
+            {RESOURCE_TYPES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          </select>
+        </div>
+        <button onClick={openCreate} className="btn-primary flex items-center gap-2" data-testid="cf-add-btn">
+          <Plus size={16} weight="bold" /> Add Field
+        </button>
+      </div>
+
+      {fields.length === 0 ? (
+        <p className="text-zinc-500 text-sm p-6 text-center border border-dashed border-zinc-800">
+          No custom fields for {RESOURCE_TYPES.find((r) => r.id === resource)?.label}. Click &quot;Add Field&quot; to create one.
+        </p>
+      ) : (
+        <div className="border border-zinc-800">
+          {fields.map((f, idx) => (
+            <div key={f.field_name} className="flex items-center justify-between p-3 border-b border-zinc-800 hover:bg-zinc-900" data-testid={`cf-row-${f.field_name}`}>
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-xs text-zinc-600 font-mono w-6">{idx + 1}</span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold truncate">{f.field_label} {f.required && <span className="text-red-400">*</span>}</p>
+                  <p className="text-xs text-zinc-500 font-mono">{f.field_name} · {f.field_type}{f.visible_in_list ? ' · in list' : ''}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
+                <button onClick={() => move(idx, -1)} disabled={idx === 0} className="p-1.5 text-zinc-400 hover:text-yellow-400 disabled:opacity-30" data-testid={`cf-up-${idx}`}><ArrowUp size={14} /></button>
+                <button onClick={() => move(idx, 1)} disabled={idx === fields.length - 1} className="p-1.5 text-zinc-400 hover:text-yellow-400 disabled:opacity-30" data-testid={`cf-down-${idx}`}><ArrowDown size={14} /></button>
+                <button onClick={() => openEdit(f)} className="p-1.5 text-zinc-400 hover:text-yellow-400" data-testid={`cf-edit-${f.field_name}`}><Pencil size={14} /></button>
+                <button onClick={() => del(f.field_name)} className="p-1.5 text-zinc-400 hover:text-red-400" data-testid={`cf-delete-${f.field_name}`}><Trash size={14} /></button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `Edit Field: ${editing.field_name}` : 'Add Custom Field'} size="md">
+        <form onSubmit={save} data-testid="cf-form">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <FormField label="Field Name (snake_case)" required>
+              <TextInput value={form.field_name || ''} onChange={(v) => setForm({...form, field_name: v.toLowerCase().replace(/[^a-z0-9_]/g, '_')})} disabled={!!editing} required />
+            </FormField>
+            <FormField label="Display Label" required>
+              <TextInput value={form.field_label || ''} onChange={(v) => setForm({...form, field_label: v})} required />
+            </FormField>
+            <FormField label="Type">
+              <Select value={form.field_type} onChange={(v) => setForm({...form, field_type: v})} options={FIELD_TYPES} />
+            </FormField>
+            <FormField label="Order">
+              <TextInput type="number" value={form.order} onChange={(v) => setForm({...form, order: parseInt(v) || 0})} />
+            </FormField>
+            {form.field_type === 'select' && (
+              <div className="md:col-span-2">
+                <FormField label="Options (one per line)">
+                  <textarea value={form.options || ''} onChange={(e) => setForm({...form, options: e.target.value})} className="input-field w-full" rows={4} placeholder="Option A&#10;Option B&#10;Option C" />
+                </FormField>
+              </div>
+            )}
+            <div className="md:col-span-2">
+              <FormField label="Help text (optional)">
+                <TextInput value={form.help_text || ''} onChange={(v) => setForm({...form, help_text: v})} />
+              </FormField>
+            </div>
+            <div className="md:col-span-2 flex items-center gap-6">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={!!form.required} onChange={(e) => setForm({...form, required: e.target.checked})} className="accent-yellow-400" />
+                <span className="text-sm">Required</span>
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={!!form.visible_in_list} onChange={(e) => setForm({...form, visible_in_list: e.target.checked})} className="accent-yellow-400" />
+                <span className="text-sm">Show in list view</span>
+              </label>
+            </div>
+          </div>
+          <FormActions onCancel={() => setModalOpen(false)} />
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
 function BrandingTab() {
   const { api } = useAuth();
   const { branding, reload } = useBranding();
@@ -711,6 +887,7 @@ function Settings() {
         {activeTab === 'users' && <UsersTab />}
         {activeTab === 'roles' && <PermissionsTab />}
         {activeTab === 'lists' && <ListsTab />}
+        {activeTab === 'custom-fields' && <CustomFieldsTab />}
         {activeTab === 'branding' && <BrandingTab />}
         {activeTab === 'menu' && <MenuOrderTab />}
         {activeTab === 'import' && <ExcelImportTab />}

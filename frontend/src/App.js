@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { useAuth } from './contexts/AuthContext';
 import { ListsProvider } from './contexts/ListsContext';
 import { BrandingProvider } from './contexts/BrandingContext';
+import { CustomFieldsProvider } from './contexts/CustomFieldsContext';
 import './App.css';
 
 import Layout from './components/Layout';
@@ -66,18 +67,20 @@ function App() {
     <Router>
       <BrandingProvider>
         <ListsProvider>
-          <Routes>
-            <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
-            {routes.map((r) => (
-              <Route key={r.path} path={r.path} element={
-                <ProtectedRoute>
-                  <Layout>
-                    <Suspense fallback={<LazyFallback />}>{r.element}</Suspense>
-                  </Layout>
-                </ProtectedRoute>
-              } />
-            ))}
-          </Routes>
+          <CustomFieldsProvider>
+            <Routes>
+              <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+              {routes.map((r) => (
+                <Route key={r.path} path={r.path} element={
+                  <ProtectedRoute>
+                    <Layout>
+                      <Suspense fallback={<LazyFallback />}>{r.element}</Suspense>
+                    </Layout>
+                  </ProtectedRoute>
+                } />
+              ))}
+            </Routes>
+          </CustomFieldsProvider>
         </ListsProvider>
       </BrandingProvider>
     </Router>
