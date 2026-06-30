@@ -261,15 +261,21 @@ async def issue_calendar_token(request: Request):
 
 @router.put("/lead-time")
 async def update_lead_time(request: Request):
-    """Admin updates configurable lead time (days_warning + days_critical)."""
+    """Admin updates the 3-tier configurable lead time (lead_warning / lead_notice / lead_critical).
+    Accepts legacy 2-tier keys (days_warning / days_critical) as fallback for backward compatibility."""
     db = request.app.mongodb
     user = await get_current_user(request, db)
     if user.get("role") != "Admin":
         raise HTTPException(403, "Admin only")
     body = await request.json()
     value = {
-        "days_warning": int(body.get("days_warning", 30)),
-        "days_critical": int(body.get("days_critical", 7))
+        "lead_warning": int(body.get("lead_warning", body.get("days_warning", 30))),
+        "lead_notice": int(body.get("lead_notice", 14)),
+        "lead_critical": int(body.get("lead_critical", body.get("days_critical", 7))),
     }
-    await db.settings.update_one({"key": "expiry_lead_time"}, {"$set": {"key": "expiry_lead_time", "value": value}}, upsert=True)
+    await db.settings.update_one(
+        {"key": "expiry_lead_time"},
+        {"$set": {"key": "expiry_lead_time", "value": value}},
+        upsert=True,
+    )
     return value
