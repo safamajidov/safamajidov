@@ -73,8 +73,8 @@ def _validate(resource_type: str, data: FieldCreate):
         raise HTTPException(status_code=400, detail=f"Invalid field_type. Allowed: {sorted(ALLOWED_TYPES)}")
     if not SNAKE.match(data.field_name):
         raise HTTPException(status_code=400, detail="field_name must be snake_case (lowercase, digits, underscore)")
-    # Reserve common names from clobbering
-    reserved = {"_id", "id", "created_at", "updated_at", "created_by"}
+    # Reserve common names from clobbering routes and DB internals
+    reserved = {"_id", "id", "created_at", "updated_at", "created_by", "reorder"}
     if data.field_name in reserved:
         raise HTTPException(status_code=400, detail=f"Reserved field name: {data.field_name}")
 

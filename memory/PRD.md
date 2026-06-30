@@ -13,7 +13,34 @@ CMMS sistemini yarat, prosedurları oxu. real sistem hazırla yalnız HTML üzə
 Admin, Manager, Supervisor, Planner, Engineer, Technician, HR, Viewer
 - Full role × module × permission matrix (16 modules × 7 permissions)
 
-## Iteration 7 Status (29 June 2026) — Phase 2 Complete (141/141 backend)
+## Iteration 8 Status (30 June 2026) — Phase 3 Complete (171/171 backend)
+
+### What's New
+- **Dynamic Custom Fields designer** (`/api/custom-fields/{resource_type}` CRUD + reorder):
+  - Admin can add/edit/delete/reorder fields per module: asset, work_order, part, employee, project, tool, pat_test, training, order_tracking
+  - Field types: text, number, date, select (with options), textarea, checkbox, url
+  - Stored separately; field VALUES persist transparently on each resource (Pydantic `extra="allow"` already configured)
+  - Validation: snake_case names, reserved names blocked (_id/id/timestamps/reorder), unique per (resource_type, field_name)
+  - Frontend: Settings → Custom Fields tab + `CustomFieldsInputs` renders dynamic inputs in Assets/Parts/Employees/Projects/WorkOrders edit modals
+- **Performance Phase 3**:
+  - Backend pagination + search: `GET /api/assets|/api/work-orders?paged=1&skip=N&limit=M&q=search` returns `{items,total,skip,limit}` envelope; flat array kept for backward compatibility when no params
+  - q clamped to 64 chars (regex DoS prevention)
+  - Frontend: `Pagination` footer + `useDebounce(350ms)` search input on Assets and WorkOrders pages — server-side filtering
+  - Image `loading="lazy"` on login/sidebar logo
+- **Chat enhancements**:
+  - `GET /api/chat/search?q=...&thread_id=...` — case-insensitive search across visible threads
+  - `POST /api/chat/send` now accepts `file_id`, `file_name`, `file_type` (uses existing /api/files/upload S3 storage)
+  - `@mention` regex parser extracts emails and roles → creates `chat_mention` notifications + WS push
+  - Frontend ChatWidget: global search input in threads view, paperclip attach button, mention autocomplete dropdown with roles + DM contacts, downloadable file pill in message bubbles
+
+### Endpoints Added
+- `GET|POST /api/custom-fields/{resource_type}`, `PUT|DELETE /{resource_type}/{field_name}`, `POST /{resource_type}/reorder`, `GET /api/custom-fields` (grouped)
+- `GET /api/chat/search?q=&thread_id=`
+- `GET /api/assets?paged=1&skip&limit&q` / `GET /api/work-orders?paged=1&skip&limit&q` (backward-compatible envelope)
+
+### Test Coverage
+- 171/171 backend (141 regression + 30 new iter8 tests in `test_iteration8_features.py`)
+- Frontend: 100% — Settings Custom Fields CRUD UI, dynamic field render in Asset modal, pagination + debounced search on Assets/WO, chat search + @mention dropdown + file attach + file pill in message — all verified end-to-end
 
 ### What's New
 - **Internal Chat (replaced email integration per user request)**:

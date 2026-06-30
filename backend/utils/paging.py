@@ -21,6 +21,9 @@ def parse_paging(query_params) -> tuple:
         limit = 100
     limit = max(1, min(limit, 500))
     q = (query_params.get("q") or "").strip()
+    # Clamp q length to mitigate regex DoS via pathological inputs
+    if len(q) > 64:
+        q = q[:64]
     return skip, limit, q
 
 
