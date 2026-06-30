@@ -26,8 +26,6 @@ export default function Dashboard() {
   const { api } = useAuth();
   const navigate = useNavigate();
 
-  const [filters, setFilters] = useState({ project_wbs: '', start_date: '', end_date: '', discipline: '', area: '' });
-  const [filterOptions, setFilterOptions] = useState({ projects: [], disciplines: [], areas: [] });
   const [kpi, setKpi] = useState(null);
   const [overdue, setOverdue] = useState([]);
   const [lowStock, setLowStock] = useState([]);
@@ -35,28 +33,11 @@ export default function Dashboard() {
   const [expiring, setExpiring] = useState({ items: [], counts: {}, by_module: {} });
   const [loading, setLoading] = useState(true);
 
-  const buildQs = useCallback(() => {
-    const p = new URLSearchParams();
-    if (filters.project_wbs) p.set('project_wbs', filters.project_wbs);
-    if (filters.start_date) p.set('start_date', filters.start_date);
-    if (filters.end_date) p.set('end_date', filters.end_date);
-    if (filters.discipline) p.set('discipline', filters.discipline);
-    if (filters.area) p.set('area', filters.area);
-    return p.toString();
-  }, [filters]);
-
-  useEffect(() => {
-    (async () => {
-      try { const { data } = await api.get('/api/dashboard/filter-options'); setFilterOptions(data || {}); } catch {/*ignore*/}
-    })();
-  }, [api]);
-
   const load = useCallback(async () => {
     setLoading(true);
-    const qs = buildQs();
     try {
       const [k, o, ls, rel, exp] = await Promise.all([
-        api.get(`/api/dashboard/management-kpis${qs ? '?' + qs : ''}`),
+        api.get('/api/dashboard/management-kpis'),
         api.get('/api/dashboard/overdue-work-orders'),
         api.get('/api/dashboard/low-stock-parts?limit=10'),
         api.get('/api/dashboard/reliability-kpis?top=10'),
@@ -69,11 +50,10 @@ export default function Dashboard() {
       setExpiring(exp.data || { items: [], counts: {}, by_module: {} });
     } catch (e) { toast.error('Failed to load dashboard'); }
     finally { setLoading(false); }
-  }, [api, buildQs]);
+  }, [api]);
 
   useEffect(() => { load(); }, [load]);
 
-  const clearFilters = () => setFilters({ project_wbs: '', start_date: '', end_date: '', discipline: '', area: '' });
   const k = kpi?.kpis || {};
   const upcomingExpiring = useMemo(() => (expiring.items || []).filter((i) => i.expiry_status !== 'Valid').slice(0, 8), [expiring]);
 
@@ -82,40 +62,6 @@ export default function Dashboard() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Management Dashboard</h1>
         <p className="text-sm text-zinc-400 mt-1 font-mono">Live KPIs from Work Orders, Assets, Parts, PAT, Training, Tools</p>
-      </div>
-
-      <div className="card p-4" data-testid="dashboard-filters">
-        <div className="flex items-center gap-2 mb-3">
-          <Funnel size={14} className="text-yellow-400" />
-          <p className="text-xs uppercase tracking-wider text-zinc-400">Filters</p>
-          <button onClick={clearFilters} className="ml-auto text-[10px] text-zinc-500 hover:text-yellow-400" data-testid="clear-filters-btn">Clear</button>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          <FilterField label="Project (WBS)" testid="filter-project">
-            <select value={filters.project_wbs} onChange={(e) => setFilters({ ...filters, project_wbs: e.target.value })} className="input-field w-full text-xs" data-testid="filter-project-input">
-              <option value="">All projects</option>
-              {(filterOptions.projects || []).map((p) => <option key={p.project_wbs} value={p.project_wbs}>{p.project_wbs} — {p.project_name}</option>)}
-            </select>
-          </FilterField>
-          <FilterField label="From Date" testid="filter-start">
-            <input type="date" value={filters.start_date} onChange={(e) => setFilters({ ...filters, start_date: e.target.value })} className="input-field w-full text-xs" data-testid="filter-start-input" />
-          </FilterField>
-          <FilterField label="To Date" testid="filter-end">
-            <input type="date" value={filters.end_date} onChange={(e) => setFilters({ ...filters, end_date: e.target.value })} className="input-field w-full text-xs" data-testid="filter-end-input" />
-          </FilterField>
-          <FilterField label="Discipline" testid="filter-discipline">
-            <select value={filters.discipline} onChange={(e) => setFilters({ ...filters, discipline: e.target.value })} className="input-field w-full text-xs" data-testid="filter-discipline-input">
-              <option value="">All</option>
-              {(filterOptions.disciplines || []).map((d) => <option key={d} value={d}>{d}</option>)}
-            </select>
-          </FilterField>
-          <FilterField label="Area/Location" testid="filter-area">
-            <select value={filters.area} onChange={(e) => setFilters({ ...filters, area: e.target.value })} className="input-field w-full text-xs" data-testid="filter-area-input">
-              <option value="">All</option>
-              {(filterOptions.areas || []).map((a) => <option key={a} value={a}>{a}</option>)}
-            </select>
-          </FilterField>
-        </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -285,15 +231,6 @@ export default function Dashboard() {
           <SideStat label="Upcoming Expiries" value={(expiring.counts?.expired || 0) + (expiring.counts?.expiring_soon || 0)} Icon={Clock} cls="text-yellow-400" />
         </div>
       </div>
-    </div>
-  );
-}
-
-function FilterField({ label, testid, children }) {
-  return (
-    <div data-testid={testid}>
-      <label className="text-[10px] uppercase tracking-wider text-zinc-500 mb-1 block">{label}</label>
-      {children}
     </div>
   );
 }

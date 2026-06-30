@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 import { BrandingProvider } from './contexts/BrandingContext';
+import { MenuProvider } from './contexts/MenuContext';
 import './App.css';
 
 import Layout from './components/Layout';
@@ -26,10 +27,11 @@ const LazyFallback = () => (
   <div className="flex items-center justify-center min-h-[60vh] text-zinc-500 text-sm uppercase tracking-wider">Loading…</div>
 );
 
-function ProtectedRoute({ children }) {
+function ProtectedRoute({ children, requireSuperAdmin = false }) {
   const { user, loading } = useAuth();
   if (loading) return <div className="flex items-center justify-center min-h-screen bg-zinc-950 text-zinc-400">Loading...</div>;
   if (!user) return <Navigate to="/login" replace />;
+  if (requireSuperAdmin && !user.is_super_admin) return <Navigate to="/" replace />;
   return children;
 }
 
@@ -57,14 +59,16 @@ function App() {
   return (
     <Router>
       <BrandingProvider>
+        <MenuProvider>
         <Routes>
           <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
           {ROUTES.map((r) => {
             const Page = r.component;
             const element = Page ? <Page /> : <EmptyPage title={r.label} />;
+            const isSettings = r.path === '/settings';
             return (
               <Route key={r.path} path={r.path} element={
-                <ProtectedRoute>
+                <ProtectedRoute requireSuperAdmin={isSettings}>
                   <Layout>
                     <Suspense fallback={<LazyFallback />}>{element}</Suspense>
                   </Layout>
@@ -73,6 +77,7 @@ function App() {
             );
           })}
         </Routes>
+        </MenuProvider>
       </BrandingProvider>
     </Router>
   );

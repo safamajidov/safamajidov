@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import Modal from '../components/Modal';
 import { FormField, TextInput, Select, FormActions } from '../components/FormFields';
 import { useCustomFields } from '../contexts/CustomFieldsContext';
+import { useMenu } from '../contexts/MenuContext';
 
 const TABS = [
   { id: 'users', label: 'users', icon: UsersIcon },
@@ -22,22 +23,30 @@ const TABS = [
 ];
 
 function UsersTab() {
-  const { api } = useAuth();
+  const { api, user: currentUser } = useAuth();
   const { lists } = useLists();
   const { t } = useTranslation();
   const [users, setUsers] = useState([]);
+  const [employees, setEmployees] = useState([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { load(); }, []);
-  const load = async () => {
-    try { const { data } = await api.get('/api/users'); setUsers(data); } catch (e) { console.error(e); }
-  };
+  const load = useCallback(async () => {
+    try {
+      const [{ data: us }, { data: emps }] = await Promise.all([
+        api.get('/api/users'),
+        api.get('/api/users/employees-for-linking'),
+      ]);
+      setUsers(us);
+      setEmployees(emps);
+    } catch (e) { console.error(e); }
+  }, [api]);
+  useEffect(() => { load(); }, [load]);
 
-  const openCreate = () => { setEditing(null); setForm({ role: 'Technician', status: 'Active' }); setModalOpen(true); };
-  const openEdit = (u) => { setEditing(u); setForm({ ...u, password: '' }); setModalOpen(true); };
+  const openCreate = () => { setEditing(null); setForm({ role: 'Technician', status: 'Active', employee_id: '' }); setModalOpen(true); };
+  const openEdit = (u) => { setEditing(u); setForm({ ...u, password: '', employee_id: u.employee_id || '' }); setModalOpen(true); };
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -58,14 +67,26 @@ function UsersTab() {
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete user?')) return;
-    try { await api.delete(`/api/users/${id}`); load(); }
-    catch (err) { alert(err.response?.data?.detail || 'Delete failed'); }
+    try { await api.delete(`/api/users/${id}`); toast.success('Deleted'); load(); }
+    catch (err) { toast.error(err.response?.data?.detail || 'Delete failed'); }
+  };
+
+  const transferSuperAdmin = async (targetUser) => {
+    if (!window.confirm(`Transfer the Super-Admin role to ${targetUser.email}? You will lose Settings access.`)) return;
+    try {
+      await api.post('/api/users/transfer-super-admin', { target_user_id: targetUser._id });
+      toast.success(`Super-Admin transferred to ${targetUser.email}. Reloading…`);
+      setTimeout(() => window.location.reload(), 800);
+    } catch (e) { toast.error(e.response?.data?.detail || 'Transfer failed'); }
   };
 
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <p className="text-sm text-zinc-400 font-mono">{users.length} users</p>
+        <div>
+          <p className="text-sm text-zinc-400 font-mono">{users.length} users</p>
+          <p className="text-[10px] text-zinc-500 mt-1">Super-Admin is the only role that can access this page. Currently: <span className="text-yellow-400">{users.find((u) => u.is_super_admin)?.email || '—'}</span></p>
+        </div>
         <button onClick={openCreate} className="btn-primary flex items-center gap-2" data-testid="create-user-btn">
           <Plus size={18} weight="bold" /> Add User
         </button>
@@ -76,25 +97,33 @@ function UsersTab() {
           <thead>
             <tr className="border-b border-zinc-800 text-zinc-400">
               <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">{t('email')}</th>
-              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">{t('firstName')} {t('lastName')}</th>
+              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">Linked Employee</th>
               <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">{t('role')}</th>
-              <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">{t('department')}</th>
               <th className="text-left py-3 px-3 font-semibold uppercase tracking-wider text-xs">{t('status')}</th>
               <th className="text-right py-3 px-3 font-semibold uppercase tracking-wider text-xs">{t('actions')}</th>
             </tr>
           </thead>
           <tbody>
             {users.map((u) => (
-              <tr key={u._id} className="table-row">
-                <td className="py-2 px-3 font-mono text-xs">{u.email}</td>
-                <td className="py-2 px-3">{u.first_name} {u.last_name}</td>
+              <tr key={u._id} className="table-row" data-testid={`user-row-${u.email}`}>
+                <td className="py-2 px-3 font-mono text-xs">
+                  {u.email}
+                  {u.is_super_admin && <span className="ml-2 text-[10px] px-1.5 py-0.5 bg-yellow-400/20 text-yellow-300 font-bold uppercase tracking-wider">Super-Admin</span>}
+                </td>
+                <td className="py-2 px-3 text-zinc-400 text-xs">
+                  {u.employee ? (
+                    <span className="font-mono"><span className="text-yellow-400">{u.employee.employee_id}</span> — {u.employee.first_name} {u.employee.last_name}</span>
+                  ) : <span className="text-zinc-600">Not linked</span>}
+                </td>
                 <td className="py-2 px-3"><span className="text-xs px-2 py-1 bg-yellow-500/10 text-yellow-400">{u.role}</span></td>
-                <td className="py-2 px-3 text-zinc-400">{u.department || '-'}</td>
                 <td className="py-2 px-3"><span className="text-xs px-2 py-1 bg-zinc-800">{u.status}</span></td>
                 <td className="py-2 px-3 text-right">
                   <div className="flex items-center justify-end gap-1">
-                    <button onClick={() => openEdit(u)} className="p-1.5 text-zinc-400 hover:text-yellow-400"><Pencil size={16} /></button>
-                    <button onClick={() => handleDelete(u._id)} className="p-1.5 text-zinc-400 hover:text-red-400"><Trash size={16} /></button>
+                    {currentUser?.is_super_admin && !u.is_super_admin && u.status !== 'Deactivated' && (
+                      <button onClick={() => transferSuperAdmin(u)} className="text-[10px] px-2 py-1 text-purple-400 hover:bg-purple-500/10 border border-purple-500/40" data-testid={`transfer-${u.email}`} title="Transfer Super-Admin role">→ Super-Admin</button>
+                    )}
+                    <button onClick={() => openEdit(u)} className="p-1.5 text-zinc-400 hover:text-yellow-400" data-testid={`edit-${u.email}`}><Pencil size={16} /></button>
+                    <button onClick={() => handleDelete(u._id)} className="p-1.5 text-zinc-400 hover:text-red-400" data-testid={`delete-${u.email}`}><Trash size={16} /></button>
                   </div>
                 </td>
               </tr>
@@ -110,8 +139,18 @@ function UsersTab() {
             <FormField label={t('password')} required={!editing}><TextInput type="password" value={form.password} onChange={(v) => setForm({...form, password: v})} required={!editing} placeholder={editing ? 'Leave empty to keep current' : ''} /></FormField>
             <FormField label={t('firstName')} required><TextInput value={form.first_name} onChange={(v) => setForm({...form, first_name: v})} required /></FormField>
             <FormField label={t('lastName')} required><TextInput value={form.last_name} onChange={(v) => setForm({...form, last_name: v})} required /></FormField>
-            <FormField label={t('role')} required><Select value={form.role} onChange={(v) => setForm({...form, role: v})} options={lists.roles || []} required /></FormField>
-            <FormField label={t('department')}><Select value={form.department} onChange={(v) => setForm({...form, department: v})} options={lists.departments || []} /></FormField>
+            <FormField label="Linked Employee" required>
+              <select value={form.employee_id || ''} onChange={(e) => setForm({...form, employee_id: e.target.value})} className="input-field w-full" data-testid="user-employee-select" required>
+                <option value="">— Pick the Employee record this user represents —</option>
+                {employees.map((e) => (
+                  <option key={e.employee_id} value={e.employee_id} disabled={e.already_linked && e.employee_id !== form.employee_id}>
+                    {e.employee_id} — {e.first_name} {e.last_name} {e.email ? `(${e.email})` : ''}{e.already_linked && e.employee_id !== form.employee_id ? ' [LINKED]' : ''}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+            <FormField label={t('role')} required><Select value={form.role} onChange={(v) => setForm({...form, role: v})} options={(lists?.roles?.length ? lists.roles : ['Admin', 'Management', 'Planner', 'Supervisor', 'Technician', 'Storekeeper', 'HR-Training', 'Viewer'])} required /></FormField>
+            <FormField label={t('department')}><Select value={form.department} onChange={(v) => setForm({...form, department: v})} options={lists?.departments || []} /></FormField>
             <FormField label={t('jobTitle')}><TextInput value={form.job_title} onChange={(v) => setForm({...form, job_title: v})} /></FormField>
             <FormField label={t('status')}><Select value={form.status} onChange={(v) => setForm({...form, status: v})} options={['Active', 'Inactive']} /></FormField>
           </div>
@@ -747,41 +786,56 @@ const MENU_LABELS = {
 
 function MenuOrderTab() {
   const { api } = useAuth();
-  const [config, setConfig] = useState({ order: Object.keys(MENU_LABELS), hidden: [] });
+  const { reload: reloadMenus } = useMenu();
+  const [menus, setMenus] = useState([]); // [{path,label,icon,hidden}, ...]
+  const [labels, setLabels] = useState({});
+  const [icons, setIcons] = useState({});
+  const [editPath, setEditPath] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, []); // eslint-disable-line
 
   const load = async () => {
     try {
       const { data } = await api.get('/api/settings/menu-order');
-      const order = Array.isArray(data.order) && data.order.length > 0 ? data.order : Object.keys(MENU_LABELS);
-      const fullOrder = [...order, ...Object.keys(MENU_LABELS).filter((p) => !order.includes(p))];
-      setConfig({ order: fullOrder, hidden: data.hidden || [] });
+      setMenus(data.menus || []);
+      setLabels(data.labels || {});
+      setIcons(data.icons || {});
     } catch (e) { console.warn('load menu order failed', e); }
   };
 
   const move = (idx, dir) => {
     const newIdx = idx + dir;
-    if (newIdx < 0 || newIdx >= config.order.length) return;
-    const next = [...config.order];
+    if (newIdx < 0 || newIdx >= menus.length) return;
+    const next = [...menus];
     [next[idx], next[newIdx]] = [next[newIdx], next[idx]];
-    setConfig({ ...config, order: next });
+    setMenus(next);
   };
 
   const toggleHidden = (path) => {
     if (path === '/settings') { toast.warning('Settings menu cannot be hidden'); return; }
-    const hidden = config.hidden.includes(path)
-      ? config.hidden.filter((p) => p !== path)
-      : [...config.hidden, path];
-    setConfig({ ...config, hidden });
+    setMenus(menus.map((m) => m.path === path ? { ...m, hidden: !m.hidden } : m));
+  };
+
+  const renameMenu = (path, newLabel) => {
+    setLabels({ ...labels, [path]: newLabel });
+    setMenus(menus.map((m) => m.path === path ? { ...m, label: newLabel } : m));
+  };
+
+  const setIcon = (path, newIcon) => {
+    setIcons({ ...icons, [path]: newIcon });
+    setMenus(menus.map((m) => m.path === path ? { ...m, icon: newIcon } : m));
   };
 
   const save = async () => {
     setSaving(true);
     try {
-      await api.put('/api/settings/menu-order', { order: config.order, hidden: config.hidden });
-      toast.success('Menu order saved. Reload to see in sidebar.');
+      const order = menus.map((m) => m.path);
+      const hidden = menus.filter((m) => m.hidden).map((m) => m.path);
+      await api.put('/api/settings/menu-order', { order, hidden, labels, icons });
+      toast.success('Menu order saved. Reflecting live…');
+      await reloadMenus();
+      load();
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Save failed');
     } finally { setSaving(false); }
@@ -789,29 +843,52 @@ function MenuOrderTab() {
 
   const reset = async () => {
     if (!window.confirm('Reset to default order?')) return;
-    setConfig({ order: Object.keys(MENU_LABELS), hidden: [] });
+    try {
+      await api.put('/api/settings/menu-order', { order: [], hidden: [], labels: {}, icons: {} });
+      toast.success('Reset done.');
+      await reloadMenus();
+      load();
+    } catch (e) { toast.error(e.response?.data?.detail || 'Reset failed'); }
   };
+
+  const ICON_CHOICES = ['House', 'Briefcase', 'Users', 'Package', 'ClipboardText', 'Wrench', 'ShoppingCart', 'Lightning', 'Toolbox', 'GraduationCap', 'ChartBar', 'Bell', 'Gear', 'List', 'CalendarBlank', 'ChartLineUp', 'Database'];
 
   return (
     <div className="space-y-4" data-testid="menu-order-tab">
-      <p className="text-xs text-zinc-500">Drag with arrows to reorder. Eye icon to show/hide menu items (except Settings).</p>
+      <p className="text-xs text-zinc-500">Reorder with arrows · Rename inline · Pick an icon · Eye toggles visibility. Changes apply live across the sidebar after Save.</p>
       <div className="border border-zinc-800">
-        {config.order.map((path, idx) => (
-          <div key={path} className="flex items-center justify-between p-3 border-b border-zinc-800 hover:bg-zinc-900" data-testid={`menu-row-${path.replace('/', 'root').replace(/\//g, '-')}`}>
-            <div className="flex items-center gap-3">
+        {menus.map((m, idx) => (
+          <div key={m.path} className="flex items-center justify-between p-3 border-b border-zinc-800 hover:bg-zinc-900" data-testid={`menu-row-${m.path.replace(/^\//, '').replace(/\//g, '-') || 'root'}`}>
+            <div className="flex items-center gap-3 flex-1">
               <span className="text-xs text-zinc-600 font-mono w-6">{idx + 1}</span>
-              <span className={`text-sm ${config.hidden.includes(path) ? 'text-zinc-600 line-through' : ''}`}>{MENU_LABELS[path] || path}</span>
-              <span className="text-xs text-zinc-600 font-mono">{path}</span>
+              {editPath === m.path ? (
+                <input
+                  type="text"
+                  value={m.label}
+                  onChange={(e) => renameMenu(m.path, e.target.value)}
+                  onBlur={() => setEditPath(null)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') setEditPath(null); }}
+                  autoFocus
+                  className="input-field text-sm w-44"
+                  data-testid={`menu-label-input-${idx}`}
+                />
+              ) : (
+                <button onClick={() => setEditPath(m.path)} className={`text-sm text-left hover:text-yellow-400 ${m.hidden ? 'text-zinc-600 line-through' : ''}`} data-testid={`menu-rename-${idx}`}>{m.label}</button>
+              )}
+              <select value={m.icon || ''} onChange={(e) => setIcon(m.path, e.target.value)} className="input-field text-xs w-32" data-testid={`menu-icon-${idx}`}>
+                {ICON_CHOICES.map((ic) => <option key={ic} value={ic}>{ic}</option>)}
+              </select>
+              <span className="text-[10px] text-zinc-600 font-mono">{m.path}</span>
             </div>
             <div className="flex items-center gap-1">
               <button onClick={() => move(idx, -1)} disabled={idx === 0} className="p-1.5 text-zinc-400 hover:text-yellow-400 disabled:opacity-30" title="Move up" data-testid={`menu-up-${idx}`}>
                 <ArrowUp size={14} />
               </button>
-              <button onClick={() => move(idx, 1)} disabled={idx === config.order.length - 1} className="p-1.5 text-zinc-400 hover:text-yellow-400 disabled:opacity-30" title="Move down" data-testid={`menu-down-${idx}`}>
+              <button onClick={() => move(idx, 1)} disabled={idx === menus.length - 1} className="p-1.5 text-zinc-400 hover:text-yellow-400 disabled:opacity-30" title="Move down" data-testid={`menu-down-${idx}`}>
                 <ArrowDown size={14} />
               </button>
-              <button onClick={() => toggleHidden(path)} className="p-1.5 text-zinc-400 hover:text-yellow-400" title={config.hidden.includes(path) ? 'Show' : 'Hide'} data-testid={`menu-toggle-${idx}`}>
-                {config.hidden.includes(path) ? <EyeSlash size={14} /> : <Eye size={14} />}
+              <button onClick={() => toggleHidden(m.path)} className="p-1.5 text-zinc-400 hover:text-yellow-400" title={m.hidden ? 'Show' : 'Hide'} data-testid={`menu-toggle-${idx}`}>
+                {m.hidden ? <EyeSlash size={14} /> : <Eye size={14} />}
               </button>
             </div>
           </div>
@@ -819,7 +896,7 @@ function MenuOrderTab() {
       </div>
       <div className="flex gap-2">
         <button onClick={save} disabled={saving} className="btn-primary" data-testid="menu-save-btn">{saving ? 'Saving…' : 'Save Menu Order'}</button>
-        <button onClick={reset} className="btn-secondary">Reset to Default</button>
+        <button onClick={reset} className="btn-secondary" data-testid="menu-reset-btn">Reset to Default</button>
       </div>
     </div>
   );

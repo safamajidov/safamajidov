@@ -340,7 +340,11 @@ export default function DataModule({ config }) {
                 value={form[c.key]}
                 form={form}
                 editing={!!editing}
-                linkedOptions={c.type === 'linked' ? (linkedCache[c.linkedResource] || []) : []}
+                linkedOptions={c.type === 'linked'
+                  ? (typeof c.linkedFilter === 'function'
+                    ? c.linkedFilter(form, linkedCache[c.linkedResource] || [])
+                    : (linkedCache[c.linkedResource] || []))
+                  : []}
                 fileRef={(el) => { fileRefs.current[c.key] = el; }}
                 onChange={(v) => onFieldChange(c.key, v, c)}
                 onUpload={(e) => uploadFile(c.key, e)}

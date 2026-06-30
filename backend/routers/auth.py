@@ -179,6 +179,14 @@ async def logout(request: Request, response: Response):
 async def get_me(request: Request):
     db = request.app.mongodb
     user = await get_current_user(request, db)
+    # Attach employee snapshot + super-admin status
+    if user.get("employee_id"):
+        emp = await db.employees.find_one(
+            {"employee_id": user["employee_id"]},
+            {"_id": 0, "employee_id": 1, "first_name": 1, "last_name": 1, "email": 1, "job_title": 1, "department": 1}
+        )
+        user["employee"] = emp
+    user["is_super_admin"] = bool(user.get("is_super_admin", False))
     return user
 
 @router.get("/ws-token")

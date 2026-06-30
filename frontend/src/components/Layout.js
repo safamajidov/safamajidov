@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useBranding } from '../contexts/BrandingContext';
 import { Toaster } from 'sonner';
+import * as PhosphorIcons from '@phosphor-icons/react';
 import {
   House, Briefcase, Users, Package, ClipboardText, Wrench,
   ShoppingCart, Lightning, Toolbox, GraduationCap, ChartBar, Gear,
@@ -10,9 +11,10 @@ import {
 } from '@phosphor-icons/react';
 import NotificationBell from './NotificationBell';
 import ChatWidget from './ChatWidget';
+import { useMenu } from '../contexts/MenuContext';
 
-// EXACTLY 13 menus in the order specified by the user (Due/Expiring inserted after Reliability)
-const MENU_ITEMS = [
+// Fallback static items used until /api/settings/menu-order resolves
+const FALLBACK_ITEMS = [
   { path: '/', icon: House, label: 'Dashboard' },
   { path: '/projects', icon: Briefcase, label: 'Project Info' },
   { path: '/employees', icon: Users, label: 'Employees' },
@@ -28,12 +30,21 @@ const MENU_ITEMS = [
   { path: '/settings', icon: Gear, label: 'Settings' }
 ];
 
+function resolveIcon(name) {
+  return (name && PhosphorIcons[name]) || ListIcon;
+}
+
 function Layout({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout } = useAuth();
   const { branding } = useBranding();
+  const { menus } = useMenu();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // Resolve effective sidebar items: prefer MenuContext (db-driven); fall back to static list
+  const items = menus.length > 0
+    ? menus.map((m) => ({ path: m.path, label: m.label, icon: resolveIcon(m.icon) }))
+    : FALLBACK_ITEMS.filter((m) => m.path !== '/settings' || user?.is_super_admin);
 
   const handleLogout = async () => { await logout(); navigate('/login'); };
 
@@ -64,7 +75,7 @@ function Layout({ children }) {
         </div>
 
         <nav className="p-2 overflow-y-auto" style={{ maxHeight: 'calc(100vh - 180px)' }}>
-          {MENU_ITEMS.map((item) => {
+          {items.map((item) => {
             const Icon = item.icon;
             const active = location.pathname === item.path;
             return (

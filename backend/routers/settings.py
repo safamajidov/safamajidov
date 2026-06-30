@@ -2,7 +2,7 @@
 Only Admin can write; all authenticated users can read."""
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
-from typing import Optional, List, Any
+from typing import Optional, List, Any, Dict
 from utils.auth_utils import get_current_user
 
 router = APIRouter()
@@ -27,6 +27,24 @@ DEFAULT_BRANDING = {
 }
 
 
+# Built-in menu items (paths must match real React routes)
+DEFAULT_MENUS = [
+    {"path": "/", "label": "Dashboard", "icon": "House"},
+    {"path": "/projects", "label": "Project Info", "icon": "Briefcase"},
+    {"path": "/employees", "label": "Employees", "icon": "Users"},
+    {"path": "/assets", "label": "Assets", "icon": "Package"},
+    {"path": "/work-orders", "label": "Work Orders", "icon": "ClipboardText"},
+    {"path": "/parts", "label": "Parts", "icon": "Wrench"},
+    {"path": "/order-tracking", "label": "Order Tracking", "icon": "ShoppingCart"},
+    {"path": "/pat-tests", "label": "PAT Test", "icon": "Lightning"},
+    {"path": "/tools", "label": "Tools", "icon": "Toolbox"},
+    {"path": "/training", "label": "Training Plan", "icon": "GraduationCap"},
+    {"path": "/reliability", "label": "Reliability", "icon": "ChartBar"},
+    {"path": "/due-expiring", "label": "Due / Expiring", "icon": "Bell"},
+    {"path": "/settings", "label": "Settings", "icon": "Gear"},
+]
+
+
 class SettingUpdate(BaseModel):
     key: str
     value: Any
@@ -35,6 +53,9 @@ class SettingUpdate(BaseModel):
 class MenuOrderUpdate(BaseModel):
     order: List[str]
     hidden: Optional[List[str]] = None  # paths to hide
+    labels: Optional[Dict[str, str]] = None  # path -> custom label
+    icons: Optional[Dict[str, str]] = None  # path -> icon name
+    custom: Optional[List[Dict[str, Any]]] = None  # custom menu entries
 
 
 class BrandingUpdate(BaseModel):
@@ -50,8 +71,9 @@ class BrandingUpdate(BaseModel):
 
 
 async def _require_admin(user):
-    if user.get("role") != "Admin":
-        raise HTTPException(status_code=403, detail="Admin only")
+    """Settings is reserved for the Super-Admin only (per Block 1+2 spec)."""
+    if not user.get("is_super_admin"):
+        raise HTTPException(status_code=403, detail="Super-Admin only")
 
 
 @router.get("")
@@ -82,9 +104,42 @@ async def get_menu_order(request: Request):
     db = request.app.mongodb
     await get_current_user(request, db)
     doc = await db.settings.find_one({"key": "menu_order"}, {"_id": 0})
-    if doc and isinstance(doc.get("value"), dict):
-        return doc["value"]
-    return {"order": DEFAULT_MENU_ORDER, "hidden": []}
+    cfg = doc.get("value", {}) if doc and isinstance(doc.get("value"), dict) else {}
+    order = cfg.get("order") or [m["path"] for m in DEFAULT_MENUS]
+    hidden = cfg.get("hidden") or []
+    labels = cfg.get("labels") or {}
+    icons = cfg.get("icons") or {}
+    custom = cfg.get("custom") or []
+    # Build resolved menu list (in saved order, including any custom items)
+    built_in_by_path = {m["path"]: m for m in DEFAULT_MENUS}
+    custom_by_path = {c.get("path"): c for c in custom if isinstance(c, dict) and c.get("path")}
+    resolved = []
+    seen = set()
+    for path in order:
+        if path in seen:
+            continue
+        seen.add(path)
+        base = built_in_by_path.get(path) or custom_by_path.get(path)
+        if not base:
+            continue
+        resolved.append({
+            "path": path,
+            "label": labels.get(path) or base.get("label") or path,
+            "icon": icons.get(path) or base.get("icon") or "List",
+            "hidden": path in hidden,
+            "custom": path in custom_by_path,
+        })
+    # Append any built-ins not present in saved order (so newly-added menus appear)
+    for m in DEFAULT_MENUS:
+        if m["path"] not in seen:
+            resolved.append({
+                "path": m["path"],
+                "label": labels.get(m["path"]) or m["label"],
+                "icon": icons.get(m["path"]) or m["icon"],
+                "hidden": m["path"] in hidden,
+                "custom": False,
+            })
+    return {"order": order, "hidden": hidden, "labels": labels, "icons": icons, "custom": custom, "menus": resolved}
 
 
 @router.put("/menu-order")
@@ -93,11 +148,17 @@ async def update_menu_order(request: Request, data: MenuOrderUpdate):
     user = await get_current_user(request, db)
     await _require_admin(user)
 
-    value = {"order": data.order, "hidden": data.hidden or []}
+    value = {
+        "order": data.order,
+        "hidden": data.hidden or [],
+        "labels": data.labels or {},
+        "icons": data.icons or {},
+        "custom": data.custom or [],
+    }
     await db.settings.update_one(
         {"key": "menu_order"},
         {"$set": {"key": "menu_order", "value": value}},
-        upsert=True
+        upsert=True,
     )
     return value
 

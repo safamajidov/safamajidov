@@ -35,7 +35,17 @@ const buildConfig = (view) => ({
       linkedResource: 'assets', linkedIdField: 'asset_id', linkedLabelField: 'description',
       autoFill: { description: 'asset_description', manufacturer: 'manufacturer', model: 'model', serial_number: 'serial_number', area_location_service: 'area_location_service' },
       filter: 'text' },
-    { key: 'asset_sub_type_id', label: 'Asset Sub Type ID', filter: 'text' },
+    { key: 'asset_sub_type_id', label: 'Asset Sub Type ID', type: 'linked',
+      linkedResource: 'assets', linkedIdField: 'asset_id', linkedLabelField: 'description',
+      // Filter sub-assets to children of the selected Parent Asset when available
+      linkedFilter: (form, opts) => {
+        const p = form.parent_asset_id;
+        if (!p) return opts;
+        const children = opts.filter((o) => o.parent_asset_id === p);
+        return children.length > 0 ? children : opts;
+      },
+      autoFill: { description: 'asset_description', manufacturer: 'manufacturer', model: 'model', serial_number: 'serial_number', area_location_service: 'area_location_service' },
+      filter: 'text' },
     { key: 'asset_description', label: 'Asset Description', filter: 'text' },
     { key: 'area_location_service', label: 'Area/Location/Service', filter: 'text' },
     { key: 'discipline', label: 'Discipline', type: 'select',
