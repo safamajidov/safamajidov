@@ -28,28 +28,59 @@ async def lifespan(app: FastAPI):
     app.mongodb_client = AsyncIOMotorClient(os.environ.get("MONGO_URL"))
     app.mongodb = app.mongodb_client[os.environ.get("DB_NAME")]
     
-    # Indexes (performance)
-    await app.mongodb.users.create_index("email", unique=True)
-    await app.mongodb.password_reset_tokens.create_index("expires_at", expireAfterSeconds=0)
-    await app.mongodb.login_attempts.create_index("identifier")
+    # FOUNDATION: 10 collections with foreign-key indexes for relational integrity
+    # projects (PK: project_wbs)
+    await app.mongodb.projects.create_index("project_wbs", unique=True)
+    await app.mongodb.projects.create_index("project_status")
+    # employees (PK: employee_id, FK: project_wbs → projects)
+    await app.mongodb.employees.create_index("employee_id", unique=True)
+    await app.mongodb.employees.create_index("email")
+    await app.mongodb.employees.create_index("project_wbs")  # FK
+    # assets (composite key: parent_asset_id + asset_sub_type_id)
     await app.mongodb.assets.create_index("asset_id", unique=True)
+    await app.mongodb.assets.create_index([("parent_asset_id", 1), ("asset_sub_type_id", 1)])
     await app.mongodb.assets.create_index("parent_asset_id")
     await app.mongodb.assets.create_index("status")
     await app.mongodb.assets.create_index("criticality")
+    await app.mongodb.assets.create_index("project_wbs")  # FK → projects
+    # work_orders (PK: work_order_no, FK: assets, employees)
     await app.mongodb.work_orders.create_index("work_order_no", unique=True)
-    await app.mongodb.work_orders.create_index("asset_ids")
+    await app.mongodb.work_orders.create_index("asset_ids")  # FK → assets
+    await app.mongodb.work_orders.create_index("requested_by")  # FK → employees
+    await app.mongodb.work_orders.create_index("assigned_to")   # FK → employees
+    await app.mongodb.work_orders.create_index("closed_by")     # FK → employees
     await app.mongodb.work_orders.create_index("wo_status")
     await app.mongodb.work_orders.create_index("priority")
-    await app.mongodb.work_orders.create_index("assigned_to")
     await app.mongodb.work_orders.create_index("target_date")
     await app.mongodb.work_orders.create_index([("created_at", -1)])
+    # parts (PK: part_number, planned PK alias: mmid; FK: parent_asset_id → assets)
     await app.mongodb.parts.create_index("part_number", unique=True)
+    await app.mongodb.parts.create_index("mmid")
+    await app.mongodb.parts.create_index("parent_asset_id")  # FK → assets
     await app.mongodb.parts.create_index("stock_status")
-    await app.mongodb.parts.create_index("parent_asset_id")
-    await app.mongodb.employees.create_index("employee_id", unique=True)
-    await app.mongodb.employees.create_index("email")
-    await app.mongodb.employees.create_index("project_wbs")
-    await app.mongodb.projects.create_index("project_wbs", unique=True)
+    # order_tracking (PK: msr_number)
+    await app.mongodb.order_tracking.create_index("msr_number")
+    await app.mongodb.order_tracking.create_index("part_number")
+    await app.mongodb.order_tracking.create_index("order_status")
+    # pat_tests (PK: pat_id alias of equipment_id)
+    await app.mongodb.pat_tests.create_index("equipment_id")
+    await app.mongodb.pat_tests.create_index("pat_id")
+    await app.mongodb.pat_tests.create_index("re_test_due_date")
+    # tools (PK: tool_id, FK: responsible_person → employees, project → projects)
+    await app.mongodb.tools.create_index("tool_id", unique=True)
+    await app.mongodb.tools.create_index("responsible_person")  # FK → employees
+    await app.mongodb.tools.create_index("project")            # FK → projects
+    await app.mongodb.tools.create_index("next_calibration_date")
+    # training_plans (row number is _id; FK: employee_id → employees)
+    await app.mongodb.training_plans.create_index("employee_id")  # FK → employees
+    await app.mongodb.training_plans.create_index("employee_email")
+    await app.mongodb.training_plans.create_index("expiry_date")
+    # reliability (computed/joined from work_orders + assets; no separate table, but index helpers)
+    # Supporting tables
+    await app.mongodb.users.create_index("email", unique=True)
+    await app.mongodb.password_reset_tokens.create_index("expires_at", expireAfterSeconds=0)
+    await app.mongodb.login_attempts.create_index("identifier")
+    await app.mongodb.projects.create_index("project_status")
     await app.mongodb.projects.create_index("project_status")
     await app.mongodb.audit_log.create_index([("timestamp", -1)])
     await app.mongodb.files.create_index([("resource_type", 1), ("resource_id", 1)])

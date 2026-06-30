@@ -17,6 +17,15 @@ from utils.auth_utils import (
 
 router = APIRouter()
 
+VALID_ROLES = ["Admin", "Management", "Planner", "Supervisor", "Technician", "Storekeeper", "HR-Training", "Viewer"]
+
+
+@router.get("/roles")
+async def list_roles():
+    """Public list of valid roles supported by the system."""
+    return {"roles": VALID_ROLES}
+
+
 class RegisterRequest(BaseModel):
     email: EmailStr
     password: str
@@ -41,7 +50,10 @@ class ResetPasswordRequest(BaseModel):
 async def register(request: Request, response: Response, data: RegisterRequest):
     db = request.app.mongodb
     email = data.email.lower()
-    
+
+    if data.role not in VALID_ROLES:
+        raise HTTPException(status_code=400, detail=f"Invalid role. Must be one of: {VALID_ROLES}")
+
     existing = await db.users.find_one({"email": email})
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
