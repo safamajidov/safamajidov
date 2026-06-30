@@ -1,0 +1,28 @@
+{
+  "summary": "Iteration 12 — Work Orders full automation (atomic per-type counters, frequency normalisation, auto-regen on closure, idempotency, view tabs, daily release window, overdue flagging, chat alerts). Backend: 28/28 pytests PASS including 9 regression endpoint hits. Frontend: /work-orders renders 3 tabs (Active/Scheduled/All) with data-testid wo-tabs and wo-tab-{active|scheduled|all}, counter strip 'Next numbers: PRM-0046 / PRD-0004 / CRM-0024', Run Daily Automation button (admin), Scheduled banner, ChatWidget bottom-right with unread badge. Create form exposes field-frequency_value + field-frequency_unit and the computed field-frequency updates live ('5 Months'). field-wo_status select renders. Chat content verified: '📋 Work Order Released: PRM-#### — <title>. Asset: <asset_id>. Target Date: YYYY-MM-DD'. No regressions detected.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration12_wo_automation.py",
+    "/app/test_reports/pytest/iter12_wo_automation.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "routers/work_orders.py — auto_regenerate is only invoked on `terminal_now and not terminal_before`, but if the parent was created with wo_status already 'Completed' (e.g. import/migration), the regen will never fire because old_status was None/Open and only the next transition counts. Consider also firing when terminal_now and `next_generated` is False, as a self-healing path. Idempotency guard inside auto_regenerate already protects against duplicates.",
+    "wo_automation.parse_frequency does not accept singular legacy units like 'Month' or 'Year' (only the table + patterns like '3 Months'). Low-risk — UI always sends value+unit — but worth a hardening tweak.",
+    "wo_automation.next_wo_no seeds the counter from `max work_order_no` matching ^PREFIX-\\d+$ on first call. Legacy 6-digit numbers (e.g. PRM-000015) parse correctly but the next emitted number switches to 4-digit padding (PRM-0016) — confirmed in DB. This is intentional per requirement but worth documenting since the visible numbering shrinks in width post-migration.",
+    "release_due_scheduled_wos filters `maintenance_type ∈ {Preventive,Predictive}` — that's correct (Corrective never gets Scheduled status from auto-regen), but if an admin manually creates a Corrective Scheduled WO via the new wo_status select, it will be stranded (never released). UI currently allows Scheduled status for any maintenance_type; consider gating the option or relaxing the release filter.",
+    "auto_regenerate copies `assigned_to` from the parent but does NOT copy `assigned_to_team`'s membership state changes — minor; teams list is copied as-is via COPY_FIELDS which is fine.",
+    "/api/work-orders GET defaults to view=active when no `status` query is present; if a caller passes `status=Scheduled`, it correctly returns Scheduled regardless of view. Good. Worth adding integration tests for this edge if not already covered."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration12_wo_automation.py (new)"
+  ],
+  "success_rate": {"backend": "100% (28/28)", "frontend": "100% (all spec items verified)"},
+  "test_credentials": "admin@glensol.com / Admin@123",
+  "seed_data_creation": "Test WOs created during pytest run (TEST CHAT ALERT, TEST PM AutoRegen, TEST RELEASE 20D, TEST FAR FUTURE 60D, TEST OVERDUE, TEST DEL, TEST CRM NoRegen, TEST FREQ × 5). These remain in DB and are visible in the WO list. They use a TEST_ work_title prefix variant — main agent may purge them later if desired (DELETE /api/work-orders/{no}).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "All 5 user requirements PASS end-to-end: (1) atomic per-type counters never reuse — verified by deletion test; (2) frequency normalisation (Monthly→1 Months, Quarterly→3 Months, Semi-Annual→6 Months, Annual→1 Years, explicit value+unit); (3) PM auto-regen on Completed creates exactly one Scheduled child with copied/reset fields and idempotent on re-Completed PUT; CRM never regenerates; (4) view=active excludes Scheduled, view=scheduled returns only Scheduled, run-automation releases ≤30d Scheduled→Open and flags past-target Open as overdue, chat message body verified to include WO number, title, asset and target date; (5) APScheduler endpoint POST /api/work-orders/run-automation works for admin. Frontend WorkOrders.js tabs, counter strip, automation button, scheduled banner, frequency value/unit/computed label, and global ChatWidget all render and function. Test file kept for regression: /app/backend/tests/test_iteration12_wo_automation.py.",
+  "rca of the issue": "N/A — no bugs found in this iteration."
+}

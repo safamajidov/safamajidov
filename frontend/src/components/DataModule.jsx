@@ -68,6 +68,7 @@ export default function DataModule({ config }) {
     columns,
     readOnly = false,
     beforeSave,
+    extraQuery = {},
   } = config;
 
   const [rows, setRows] = useState([]);
@@ -100,6 +101,9 @@ export default function DataModule({ config }) {
     try {
       const params = new URLSearchParams({ paged: '1', skip: String(skip), limit: String(limit) });
       if (debouncedSearch) params.set('q', debouncedSearch);
+      for (const [k, v] of Object.entries(extraQuery || {})) {
+        if (v !== undefined && v !== null && v !== '') params.set(k, String(v));
+      }
       const { data } = await api.get(`/api/${resource}?${params.toString()}`);
       // Endpoints return either {items,total} (paged) or raw array
       if (Array.isArray(data)) {
@@ -112,7 +116,7 @@ export default function DataModule({ config }) {
     } catch (e) {
       toast.error(`Failed to load ${title}`);
     } finally { setLoading(false); }
-  }, [api, resource, skip, limit, debouncedSearch, title]);
+  }, [api, resource, skip, limit, debouncedSearch, title, extraQuery]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setSkip(0); }, [debouncedSearch]);

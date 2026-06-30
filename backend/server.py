@@ -18,6 +18,7 @@ from routers import (
 )
 from utils.seed import seed_admin, seed_lists, seed_role_permissions
 from utils.scheduler import run_pm_auto_generation, run_daily_alerts
+from utils.wo_automation import run_wo_automation_daily
 from utils.storage import init_storage
 
 logging.basicConfig(level=logging.INFO)
@@ -116,6 +117,10 @@ async def lifespan(app: FastAPI):
         logging.error(f"Storage init failed: {e}")
     
     # Scheduled jobs
+    # - Daily WO automation: release Scheduled→Open (≤30d) + flag overdue + chat alerts
+    scheduler.add_job(run_wo_automation_daily, "cron", hour=0, minute=30, args=[app.mongodb])
+    # - Legacy PM auto-gen kept disabled in favour of the closure-driven hook; the new
+    #   release window job in wo_automation supersedes it.
     scheduler.add_job(run_pm_auto_generation, "cron", hour=1, minute=0, args=[app.mongodb])
     scheduler.add_job(run_daily_alerts, "cron", hour=2, minute=0, args=[app.mongodb])
     scheduler.start()

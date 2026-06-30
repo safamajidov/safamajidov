@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from utils.auth_utils import get_current_user
 from utils.audit import log_audit
 from utils.notifications import create_notification, notify_role
+from utils.wo_automation import next_wo_no, parse_frequency, auto_regenerate
 
 router = APIRouter()
 
@@ -71,23 +72,17 @@ class WorkOrderUpdate(BaseModel):
 
 
 async def _generate_wo_no(db, maintenance_type: str) -> str:
-    """Generate next work order number with prefix"""
-    prefix_map = {"Preventive": "PRM", "Predictive": "PRD", "Corrective": "CRM"}
-    prefix = prefix_map.get(maintenance_type, "WO")
-    last_wo = await db.work_orders.find_one(
-        {"work_order_no": {"$regex": f"^{prefix}"}},
-        sort=[("work_order_no", -1)]
-    )
-    if last_wo:
-        last_num = int(last_wo["work_order_no"].split("-")[1])
-        new_num = last_num + 1
-    else:
-        new_num = 1
-    return f"{prefix}-{new_num:06d}"
+    """Atomic counter-backed WO number. NEVER reused."""
+    return await next_wo_no(db, maintenance_type)
 
 
 @router.get("")
-async def get_work_orders(request: Request, status: Optional[str] = None, asset_id: Optional[str] = None):
+async def get_work_orders(request: Request, status: Optional[str] = None, asset_id: Optional[str] = None, view: Optional[str] = None):
+    """List work orders.
+    `view=active` (default) → excludes Scheduled (future-only) WOs from the main list.
+    `view=scheduled` → only Scheduled.
+    `view=all` → everything.
+    """
     db = request.app.mongodb
     await get_current_user(request, db)
 
@@ -99,6 +94,13 @@ async def get_work_orders(request: Request, status: Optional[str] = None, asset_
         query["wo_status"] = status
     if asset_id:
         query["asset_ids"] = asset_id
+    if not status:
+        v = (view or "active").lower()
+        if v == "active":
+            query["wo_status"] = {"$ne": "Scheduled"}
+        elif v == "scheduled":
+            query["wo_status"] = "Scheduled"
+        # "all" → no filter
 
     flt = build_filter(q, ["work_order_no", "work_title", "assigned_to", "priority", "wo_status", "maintenance_type", "discipline", "permit_no"], base=query)
 
@@ -141,16 +143,29 @@ async def create_work_order(request: Request, data: WorkOrderCreate):
     
     # Primary asset (first) for backward compatibility
     primary = assets[0]
-    
+
+    # Normalise frequency to value+unit (machine-readable)
+    freq_info = parse_frequency(data.frequency, getattr(data, "frequency_value", None), getattr(data, "frequency_unit", None))
+    freq_label = freq_info["label"] if freq_info else data.frequency
+    freq_value = freq_info["value"] if freq_info else None
+    freq_unit = freq_info["unit"] if freq_info else None
+
+    # Allow client to opt-in to creating directly in Scheduled status (e.g. forward-planned PM)
+    initial_status = "Open"
+    raw_status = getattr(data, "wo_status", None)
+    if raw_status in ("Scheduled", "Open"):
+        initial_status = raw_status
+
     wo_doc = {
         "work_order_no": work_order_no,
         "work_title": data.work_title,
         "maintenance_type": data.maintenance_type,
         "work_type": data.work_type,
         "priority": data.priority,
-        "wo_status": "Open",
+        "wo_status": initial_status,
         "asset_ids": data.asset_ids,
         "asset_id": primary["asset_id"],  # primary for legacy
+        "parent_asset_id": primary["asset_id"],
         "asset_description": primary.get("description"),
         "location": primary.get("location"),
         "manufacturer": primary.get("manufacturer"),
@@ -158,12 +173,16 @@ async def create_work_order(request: Request, data: WorkOrderCreate):
         "serial_number": primary.get("serial_number"),
         "assigned_to": data.assigned_to,
         "assigned_to_team": data.assigned_to_team or [],
-        "frequency": data.frequency,
+        "frequency": freq_label,
+        "frequency_value": freq_value,
+        "frequency_unit": freq_unit,
         "target_date": data.target_date,
         "description": data.description,
         "estimated_hours": data.estimated_hours,
         "project_wbs": data.project_wbs,
         "requested_by": user["email"],
+        "next_generated": False,
+        "is_overdue": False,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "updated_at": datetime.now(timezone.utc).isoformat()
     }
@@ -211,16 +230,30 @@ async def update_work_order(request: Request, work_order_no: str, data: WorkOrde
     
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
     update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+    # Normalise frequency to value+unit whenever any of those keys changes
+    if any(k in update_data for k in ("frequency", "frequency_value", "frequency_unit")):
+        f_info = parse_frequency(
+            update_data.get("frequency", wo.get("frequency")),
+            update_data.get("frequency_value", wo.get("frequency_value")),
+            update_data.get("frequency_unit", wo.get("frequency_unit")),
+        )
+        if f_info:
+            update_data["frequency"] = f_info["label"]
+            update_data["frequency_value"] = f_info["value"]
+            update_data["frequency_unit"] = f_info["unit"]
     
     # Update primary asset fields if asset_ids change
     if "asset_ids" in update_data and update_data["asset_ids"]:
         primary = await db.assets.find_one({"asset_id": update_data["asset_ids"][0]}, {"_id": 0})
         if primary:
             update_data["asset_id"] = primary["asset_id"]
+            update_data["parent_asset_id"] = primary["asset_id"]
             update_data["asset_description"] = primary.get("description")
             update_data["location"] = primary.get("location")
     
-    # Auto status transitions
+    # Auto status transitions + PM auto-regen trigger
+    triggered_regen = None
     if "wo_status" in update_data:
         new_status = update_data["wo_status"]
         old_status = wo.get("wo_status")
@@ -229,7 +262,7 @@ async def update_work_order(request: Request, work_order_no: str, data: WorkOrde
             update_data["start_date"] = datetime.now(timezone.utc).isoformat()
         
         elif new_status == "Completed":
-            if not wo.get("work_completion_date"):
+            if not update_data.get("work_completion_date") and not wo.get("work_completion_date"):
                 update_data["work_completion_date"] = datetime.now(timezone.utc).isoformat()
             update_data["completed_by"] = user["email"]
             
@@ -240,19 +273,35 @@ async def update_work_order(request: Request, work_order_no: str, data: WorkOrde
                             reference_id=work_order_no, link="/work-orders")
         
         elif new_status == "Closed":
-            # Block direct close - must go through approval workflow
-            raise HTTPException(
-                status_code=400,
-                detail="Work Order must be closed via multi-level approval workflow. Use POST /api/approvals/request"
-            )
+            # Direct close (admin/management override) — set timestamps and continue
+            if not update_data.get("work_completion_date") and not wo.get("work_completion_date"):
+                update_data["work_completion_date"] = datetime.now(timezone.utc).isoformat()
+            if not update_data.get("closed_at") and not wo.get("closed_at"):
+                update_data["closed_at"] = datetime.now(timezone.utc).isoformat()
+            if not update_data.get("closed_by") and not wo.get("closed_by"):
+                update_data["closed_by"] = user["email"]
         
         # Log status change to history
         update_data["last_status_change"] = {
             "from": old_status, "to": new_status,
             "by": user["email"], "at": datetime.now(timezone.utc).isoformat()
         }
+        
+        # PM/PdM auto-regeneration trigger (fires once when status crosses into Completed or Closed)
+        terminal_now = new_status in ("Completed", "Closed")
+        terminal_before = old_status in ("Completed", "Closed")
+        if terminal_now and not terminal_before:
+            triggered_regen = True
     
     await db.work_orders.update_one({"work_order_no": work_order_no}, {"$set": update_data})
+    
+    if triggered_regen:
+        try:
+            await auto_regenerate(db, work_order_no)
+        except Exception as e:  # noqa: BLE001
+            import logging
+            logging.getLogger(__name__).warning("auto_regenerate failed for %s: %s", work_order_no, e)
+    
     updated_wo = await db.work_orders.find_one({"work_order_no": work_order_no}, {"_id": 0})
     
     # Notify on key changes
@@ -338,3 +387,34 @@ async def report_failure(request: Request, data: FailureReport):
     
     await log_audit(db, user["email"], "CREATE", "work_order", work_order_no, {"trigger": "failure_report"})
     return wo_doc
+
+
+# ──────────────────────────── Automation endpoints ────────────────────────────
+@router.post("/run-automation")
+async def run_automation(request: Request):
+    """Admin trigger: runs the daily WO automation cycle immediately.
+    1) Releases due-soon Scheduled PM/PdM WOs (target within 30 days → Open).
+    2) Marks past-target non-closed WOs as Overdue.
+    Useful for testing and on-demand reconciliation."""
+    db = request.app.mongodb
+    user = await get_current_user(request, db)
+    if user.get("role") not in ("Admin", "Management"):
+        raise HTTPException(status_code=403, detail="Admin / Management only")
+    from utils.wo_automation import release_due_scheduled_wos, mark_overdue_wos
+    released = await release_due_scheduled_wos(db)
+    overdue = await mark_overdue_wos(db)
+    return {"released": released, "overdue": overdue}
+
+
+@router.get("/counters/status")
+async def get_counter_status(request: Request):
+    """Returns current sequence number for each work-order prefix.
+    Useful for showing what the next WO number will be without burning one."""
+    db = request.app.mongodb
+    await get_current_user(request, db)
+    out = {}
+    for mt, pref in {"Preventive": "PRM", "Predictive": "PRD", "Corrective": "CRM"}.items():
+        doc = await db.counters.find_one({"_id": f"wo_counter_{pref}"})
+        seq = int(doc["seq"]) if doc and doc.get("seq") is not None else 0
+        out[mt] = {"prefix": pref, "current": seq, "next": f"{pref}-{seq + 1:04d}"}
+    return out

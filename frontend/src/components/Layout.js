@@ -9,6 +9,7 @@ import {
   SignOut, List as ListIcon, X, Bell
 } from '@phosphor-icons/react';
 import NotificationBell from './NotificationBell';
+import ChatWidget from './ChatWidget';
 
 // EXACTLY 13 menus in the order specified by the user (Due/Expiring inserted after Reliability)
 const MENU_ITEMS = [
@@ -101,6 +102,7 @@ function Layout({ children }) {
           {children}
         </div>
       </div>
+      <ChatWidget />
     </div>
   );
 }
