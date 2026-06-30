@@ -9,6 +9,8 @@ import Login from './pages/Login';
 import EmptyPage from './pages/EmptyPage';
 
 const Settings = lazy(() => import('./pages/Settings'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Expiring = lazy(() => import('./pages/Expiring'));
 const ProjectInfo = lazy(() => import('./pages/ProjectInfo'));
 const Employees = lazy(() => import('./pages/Employees'));
 const Assets = lazy(() => import('./pages/Assets'));
@@ -33,7 +35,7 @@ function ProtectedRoute({ children }) {
 
 // The 12 menus rendered in the sidebar; each path maps to a real page.
 const ROUTES = [
-  { path: '/', label: 'Dashboard', component: null }, // empty placeholder
+  { path: '/', label: 'Dashboard', component: Dashboard },
   { path: '/projects', label: 'Project Info', component: ProjectInfo },
   { path: '/employees', label: 'Employees', component: Employees },
   { path: '/assets', label: 'Assets', component: Assets },
@@ -44,6 +46,7 @@ const ROUTES = [
   { path: '/tools', label: 'Tools', component: Tools },
   { path: '/training', label: 'Training Plan', component: Training },
   { path: '/reliability', label: 'Reliability', component: Reliability },
+  { path: '/due-expiring', label: 'Due / Expiring', component: Expiring },
   { path: '/settings', label: 'Settings', component: Settings },
 ];
 

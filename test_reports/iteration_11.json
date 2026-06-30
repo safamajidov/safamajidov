@@ -1,0 +1,62 @@
+{
+  "summary": "Iteration 11 - Expiry tracking + Management Dashboard. Backend: 10/10 new feature tests PASS + 49/49 regression (iter10) PASS. Frontend: Dashboard renders all KPI cards, 4 charts, lists, 3 expiry summaries, reliability table, and Asset Criticality pie. NotificationBell with dropdown + view-all works. /due-expiring page loads with horizon selector, lead-time editor, filters, sortable table. Found one HIGH-priority backend bug (PUT lead-time silently drops new keys) and 2 minor data-testid mismatches vs spec.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "PUT /api/expiry/lead-time",
+        "issue": "Backend reads only legacy keys (days_warning/days_critical) from body; ignores the frontend payload {lead_warning, lead_notice, lead_critical}. Result: when an admin saves lead times from /due-expiring UI, the values are silently DROPPED and the stored doc is reset to defaults (30/7). lead_notice is never persisted at all. GET /api/expiry/upcoming therefore always shows defaults even after Save. Reproduced: PUT {lead_warning:45,lead_notice:20,lead_critical:10} -> response {days_warning:30,days_critical:7}; subsequent /upcoming returns {lead_warning:30,lead_notice:14,lead_critical:7}.",
+        "priority": "HIGH"
+      }
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "Dashboard - Asset Criticality pie",
+        "issue": "data-testid is 'chart-criticality' but the review spec lists it as 'chart-by-criticality'. Chart renders correctly; only the testid is inconsistent with the by-* naming pattern used for the other charts.",
+        "selector": "[data-testid='chart-criticality']",
+        "priority": "LOW"
+      },
+      {
+        "component": "Expiring page - Status sort header",
+        "issue": "Sort key for Status column is 'expiry_status' (testid sort-expiry_status). Spec referenced 'sort-status'. Functional sort works; only naming differs.",
+        "selector": "[data-testid='sort-expiry_status']",
+        "priority": "LOW"
+      }
+    ],
+    "integration_issues": [
+      {
+        "flow": "Admin saves lead times on /due-expiring",
+        "issue": "Editor calls PUT /api/expiry/lead-time with {lead_warning, lead_notice, lead_critical} but backend ignores those keys and rewrites the settings doc to legacy values. UI then reloads showing the old defaults instead of the entered numbers. Fix on the backend (preferred) by accepting the new keys, OR on the frontend by also sending days_warning/days_critical and treating lead_notice as derived.",
+        "affected_selectors": ["[data-testid='lead-save-btn']"]
+      }
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration11_expiry_dashboard.py",
+    "/app/test_reports/pytest/iter11_features.xml"
+  ],
+  "action_items": [
+    "FIX backend PUT /api/expiry/lead-time to persist {lead_warning, lead_notice, lead_critical} (3-tier model used everywhere else). Keep legacy keys as fallback in body parsing if you want backward compat, but store/return all three new keys so the UI Save reflects in /upcoming responses.",
+    "Optional: rename Asset Criticality chart testid 'chart-criticality' -> 'chart-by-criticality' for naming consistency with other charts.",
+    "Optional: rename Expiring page Status sort key from 'expiry_status' -> 'status' (or update spec) if alignment is desired."
+  ],
+  "critical_code_review_comments": [
+    "routers/expiry.py update_lead_time(): only reads body.get('days_warning'/'days_critical'); should accept the same 3-tier keys exposed in GET /upcoming so round-trips are lossless.",
+    "routers/dashboard.py management-kpis() expiry classifier compresses everything between lead_critical and lead_warning into 'Expiring Soon' which is correct, but the buckets returned in expiry_overview don't expose severity sub-counts; the /due-expiring page does. Consider adding critical/warning/notice sub-counts to expiry_overview for the dashboard cards.",
+    "routers/expiry.py: PAT tests collection uses field equipment_id (and re_test_due_date is server-computed from test_date + 30*re_test_interval_months days). Anyone hitting /api/expiry/upcoming therefore depends on PAT POSTs supplying a sensible interval; this is fine but worth documenting.",
+    "/due-expiring lead-time editor: shows 3 inputs but only the lead_warning is currently consumed end-to-end. lead_notice and lead_critical edits are completely lost (see HIGH bug)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration11_expiry_dashboard.py (new)"
+  ],
+  "success_rate": {"backend": "100% (10/10 new + 49/49 regression)", "frontend": "~95% (all flows OK; lead-time persistence broken due to backend bug)"},
+  "test_credentials": "admin@glensol.com / Admin@123",
+  "seed_data_creation": "Test PAT TEST_PAT_EXP_001 and Tool TEST_TOOL_EXP_001 are created and deleted within the e2e tests (auto-cleanup).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All 10 modules + new Dashboard/Expiry features verified. The only functional bug is the lead-time PUT mismatch documented above. After E1 fixes routers/expiry.py update_lead_time(), retest by: 1) login admin, 2) PUT /api/expiry/lead-time with {lead_warning:45, lead_notice:20, lead_critical:10}, 3) GET /api/expiry/upcoming and verify lead_time mirrors the values, 4) on /due-expiring open editor, edit values, click Save (Admin), reload and confirm values stick.",
+  "rca of the issue": "PUT /api/expiry/lead-time was written for the older 2-tier model (days_warning/days_critical) but the GET endpoint and the React editor were upgraded to a 3-tier model (lead_warning/lead_notice/lead_critical). Body parsing in update_lead_time() reads only the legacy keys with defaults 30/7, so any new-key payload is treated as missing and the doc is overwritten with defaults. Fix: change update_lead_time() to read value = {'lead_warning': int(body.get('lead_warning', body.get('days_warning', 30))), 'lead_notice': int(body.get('lead_notice', 14)), 'lead_critical': int(body.get('lead_critical', body.get('days_critical', 7)))} and return that dict."
+}

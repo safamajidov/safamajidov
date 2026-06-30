@@ -6,10 +6,11 @@ import { Toaster } from 'sonner';
 import {
   House, Briefcase, Users, Package, ClipboardText, Wrench,
   ShoppingCart, Lightning, Toolbox, GraduationCap, ChartBar, Gear,
-  SignOut, List as ListIcon, X
+  SignOut, List as ListIcon, X, Bell
 } from '@phosphor-icons/react';
+import NotificationBell from './NotificationBell';
 
-// EXACTLY 12 menus in the order specified by the user
+// EXACTLY 13 menus in the order specified by the user (Due/Expiring inserted after Reliability)
 const MENU_ITEMS = [
   { path: '/', icon: House, label: 'Dashboard' },
   { path: '/projects', icon: Briefcase, label: 'Project Info' },
@@ -22,6 +23,7 @@ const MENU_ITEMS = [
   { path: '/tools', icon: Toolbox, label: 'Tools' },
   { path: '/training', icon: GraduationCap, label: 'Training Plan' },
   { path: '/reliability', icon: ChartBar, label: 'Reliability' },
+  { path: '/due-expiring', icon: Bell, label: 'Due / Expiring' },
   { path: '/settings', icon: Gear, label: 'Settings' }
 ];
 
@@ -92,7 +94,12 @@ function Layout({ children }) {
       </aside>
 
       <div className="lg:ml-64 p-6 lg:p-10">
-        <div className="max-w-[1600px] mx-auto">{children}</div>
+        <div className="max-w-[1600px] mx-auto">
+          <div className="flex items-center justify-end mb-4 -mt-2" data-testid="topbar">
+            <NotificationBell />
+          </div>
+          {children}
+        </div>
       </div>
     </div>
   );
