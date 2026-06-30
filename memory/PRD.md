@@ -13,7 +13,35 @@ CMMS sistemini yarat, prosedurları oxu. real sistem hazırla yalnız HTML üzə
 Admin, Manager, Supervisor, Planner, Engineer, Technician, HR, Viewer
 - Full role × module × permission matrix (16 modules × 7 permissions)
 
-## Iteration 8 Status (30 June 2026) — Phase 3 Complete (171/171 backend)
+## Iteration 9 Status (30 June 2026) — Spec Sections 2-7 Closure (210/210 backend)
+
+### What's New
+- **Auto-fill on select (Section 2):** New `/api/lookup/{asset|employee|project|part}/{id}` endpoints return canonical fields. WO modal auto-fills description/manufacturer/model/serial/area/discipline when first asset is selected (clears when last unselected). Employees modal auto-fills project_name/client on project_wbs selection. Parts modal auto-fills area/manufacturer on parent_asset_id selection.
+- **Outlook integration (Section 4):** Per-user `calendar_token` issued via `POST /api/expiry/calendar-token`. `GET /api/expiry/calendar.ics?token=...` returns valid VCALENDAR feed with VEVENT for every PAT/Training/Tool due date, VALARM TRIGGER:-P7D for 7-day Outlook reminder. Users subscribe in Outlook → Add Calendar → From Internet. Past items beyond -365d filtered out.
+- **Configurable lead time (Section 4):** Admin sets days_warning + days_critical via Settings → Branding → Expiry Lead Time. Saved in `settings.expiry_lead_time`.
+- **Due / Expiring page (Section 4):** Dedicated sidebar item (Hourglass icon) at `/expiring`. Consolidated view: 4 KPI cards (overdue/due≤7d/expiring 8-30d/upcoming>30d), 5 type filter chips (PAT/Training/Tool/Calibration/All), horizon selector (7/14/30/60/90/365 days), sortable table.
+- **Unified status taxonomy:** `OVERDUE` / `DUE SOON` / `EXPIRING` / `UPCOMING` across all expiry types (was inconsistent).
+- **Excel template download (Section 3):** `GET /api/reports/{resource}/template.xlsx` returns blank xlsx with canonical column headers for 10 modules.
+- **Pagination on ALL list routes (Section 7):** parts, employees, projects, tools, training, pat_tests now support `?paged=1&skip&limit&q` envelope while keeping backward-compatible flat-array response for legacy clients.
+- **Management KPIs endpoint (Section 6):** `GET /api/dashboard/management-kpis?project_wbs=&start_date=&end_date=&discipline=&area=` returns 16 KPIs (total/open/closed/overdue WO, on_time_rate, backlog_hours, costs, asset_count, critical_assets, low_stock_parts, pat_overdue, pat_due, training_expired, training_expiring, tool_overdue) + 4 breakdowns (by_type, by_priority, by_discipline, by_status). `/api/dashboard/overdue-work-orders` returns list with days_overdue field.
+
+### Endpoints Added
+- `GET /api/lookup/{asset|employee|project|part}/{id}`
+- `GET /api/expiry/upcoming?days=N`, `POST /api/expiry/calendar-token`, `GET /api/expiry/calendar.ics?token=`, `PUT /api/expiry/lead-time`
+- `GET /api/reports/{resource}/template.xlsx`
+- `GET /api/dashboard/management-kpis`, `GET /api/dashboard/overdue-work-orders`
+- Pagination on parts, employees, projects, tools, training, pat_tests list endpoints
+
+### Test Coverage
+- 210/210 backend (171 regression preserved + 39 new iter9 tests in `test_iteration9_features.py`)
+- Frontend 100%: Due/Expiring page (4 KPI cards, horizon select, 5 filter chips), Settings Branding tab embeds Expiry Lead Time + Outlook Calendar Subscription, WO asset checkbox triggers /api/lookup/asset, Employees project dropdown triggers /api/lookup/project, Parts parent_asset_id dropdown triggers /api/lookup/asset.
+
+### Still Pending (out of this iteration's scope)
+- "Add new menu / remove menu" (custom menus pointing to existing modules) — UI work
+- Hide/rename BUILT-IN columns from Settings (Custom Fields only adds new)
+- Mapping wizard UI for Excel import (current header-based auto-match works for canonical templates)
+- react-window virtualization for tables (only relevant at 1000+ rows; pagination covers most cases)
+- Dashboard frontend page refactor to use new /management-kpis filter endpoint
 
 ### What's New
 - **Dynamic Custom Fields designer** (`/api/custom-fields/{resource_type}` CRUD + reorder):

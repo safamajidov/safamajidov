@@ -19,6 +19,17 @@ async def _get_lead_time(db) -> dict:
     return {"days_warning": 30, "days_critical": 7}
 
 
+def _classify(days_left: int) -> str:
+    """Unified status taxonomy across all expiry types."""
+    if days_left < 0:
+        return "OVERDUE"
+    if days_left <= 7:
+        return "DUE SOON"
+    if days_left <= 30:
+        return "EXPIRING"
+    return "UPCOMING"
+
+
 def _parse_dt(s: Optional[str]) -> Optional[datetime]:
     if not s:
         return None
@@ -50,7 +61,7 @@ async def upcoming_expiries(request: Request, days: int = 30):
                 "title": t.get("equipment_name", "PAT Test"),
                 "due_date": t.get("re_test_due_date"),
                 "days_left": days_left,
-                "status": "OVERDUE" if days_left < 0 else ("DUE SOON" if days_left <= 7 else "UPCOMING"),
+                "status": _classify(days_left),
                 "owner": t.get("owner") or t.get("test_engineer"),
                 "location": t.get("location")
             })
@@ -67,7 +78,7 @@ async def upcoming_expiries(request: Request, days: int = 30):
                 "title": f"{tr.get('training_name')} — {tr.get('full_name') or tr.get('employee_email')}",
                 "due_date": tr.get("expiry_date"),
                 "days_left": days_left,
-                "status": "EXPIRED" if days_left < 0 else ("EXPIRING" if days_left <= 30 else "UPCOMING"),
+                "status": _classify(days_left),
                 "owner": tr.get("employee_email")
             })
 
@@ -83,7 +94,7 @@ async def upcoming_expiries(request: Request, days: int = 30):
                 "title": f"{tool.get('tool_name')} ({tool.get('tool_id')})",
                 "due_date": tool.get("next_calibration_date"),
                 "days_left": days_left,
-                "status": "OVERDUE" if days_left < 0 else ("DUE SOON" if days_left <= 7 else "UPCOMING"),
+                "status": _classify(days_left),
                 "owner": tool.get("responsible_person") or tool.get("handover_to"),
                 "location": tool.get("location")
             })
@@ -100,7 +111,7 @@ async def upcoming_expiries(request: Request, days: int = 30):
                 "title": f"Calibration {c.get('equipment_id')}",
                 "due_date": c.get("next_calibration_date"),
                 "days_left": days_left,
-                "status": "OVERDUE" if days_left < 0 else ("DUE SOON" if days_left <= 7 else "UPCOMING")
+                "status": _classify(days_left)
             })
 
     # Sort: overdue (negative days_left) first, then ascending days_left
@@ -154,8 +165,10 @@ async def calendar_ics(request: Request, token: Optional[str] = None):
     ]
     now_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
-    # Pull upcoming items (use a wide 365-day horizon)
-    horizon = datetime.now(timezone.utc) + timedelta(days=365)
+    # Pull upcoming items (use a +365d horizon; also drop very old items beyond -365d past)
+    now = datetime.now(timezone.utc)
+    horizon = now + timedelta(days=365)
+    past_cutoff = now - timedelta(days=365)
 
     async def emit(cat, uid_prefix, title, due_str, location=None, description=None, owner=None):
         if not due_str:
@@ -163,7 +176,7 @@ async def calendar_ics(request: Request, token: Optional[str] = None):
         due = _parse_dt(due_str)
         if not due:
             return
-        if due > horizon:
+        if due > horizon or due < past_cutoff:
             return
         # All-day event on the due date
         dt_str = due.strftime("%Y%m%dT%H%M%SZ")
