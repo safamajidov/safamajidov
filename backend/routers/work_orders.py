@@ -287,10 +287,13 @@ async def update_work_order(request: Request, work_order_no: str, data: WorkOrde
             "by": user["email"], "at": datetime.now(timezone.utc).isoformat()
         }
         
-        # PM/PdM auto-regeneration trigger (fires once when status crosses into Completed or Closed)
+        # PM/PdM auto-regeneration trigger:
+        # Primary path: status crosses INTO terminal (Completed/Closed) for the first time.
+        # Self-heal path: a doc already terminal that was never regenerated (e.g. from import)
+        # should still produce its next cycle on the very next PUT touching its status.
         terminal_now = new_status in ("Completed", "Closed")
         terminal_before = old_status in ("Completed", "Closed")
-        if terminal_now and not terminal_before:
+        if terminal_now and (not terminal_before or not wo.get("next_generated")):
             triggered_regen = True
     
     await db.work_orders.update_one({"work_order_no": work_order_no}, {"$set": update_data})
